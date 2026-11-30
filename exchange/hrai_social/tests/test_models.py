@@ -28,9 +28,9 @@ def test_scenario_users(users):
 def test_place_of_follows_nested_locations(world):
     world.obj("blue_mug").location = "tray"
     world.obj("tray").location = GRIPPER
-    world.robot_place = "corridor"
-    assert world.place_of("blue_mug") == "corridor"
-    assert world.room_of("blue_mug") == "corridor"
+    world.robot_place = "armchair"
+    assert world.place_of("blue_mug") == "armchair"
+    assert world.room_of("blue_mug") == "living_room"
 
 
 def test_place_of_person_and_unknown(world):
@@ -50,3 +50,8 @@ def test_snapshot_is_independent(world):
     snap = world.snapshot()
     world.obj("bowl").location = "armchair"
     assert snap.obj("bowl").location == "kitchen_table"
+
+
+def test_places_have_approach_poses(world):
+    assert all(p.pose is not None for p in world.places.values())
+    assert world.places["dock"].pose == (0.0, 0.0, 0.0)

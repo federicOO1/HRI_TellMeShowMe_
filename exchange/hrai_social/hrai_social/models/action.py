@@ -15,6 +15,8 @@ class ActionType(str, Enum):
     SAY = "say"
     ASK = "ask"
     REFUSE = "refuse"
+    NOTIFY = "notify"
+    RUN_PROCEDURE = "run_procedure"
     MODIFY_PROCEDURE = "modify_procedure"
 
 

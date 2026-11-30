@@ -28,6 +28,8 @@ class MockRobot(RobotAPI):
         self._forced_failures = 0
         self.gaze: str | None = None
         self.spoken: list[tuple[str | None, str]] = []
+        self.notifications: list[tuple[str, str]] = []
+        self.previews: list[Plan] = []
         self.log: list[str] = []
 
     @property
@@ -81,6 +83,10 @@ class MockRobot(RobotAPI):
             description=f"I'll put the {o.label} on the {label}.",
         )
 
+    def display_preview(self, plan: Plan) -> None:
+        self.previews.append(plan)
+        self.log.append(f"preview {plan.kind.value} {plan.obj} ({plan.approach})")
+
     def execute(self, plan: Plan) -> ActionResult:
         if self._should_fail():
             self.log.append(f"execute {plan.kind.value} {plan.obj} FAILED")
@@ -123,6 +129,13 @@ class MockRobot(RobotAPI):
     def say(self, text: str, to: str | None = None) -> None:
         self.spoken.append((to, text))
         self.log.append(f"say[{to or 'all'}] {text}")
+
+    def notify(self, person: str, message: str) -> ActionResult:
+        if person not in self._world.people:
+            raise UnknownEntityError(f"unknown person '{person}'")
+        self.notifications.append((person, message))
+        self.log.append(f"notify[{person}] {message}")
+        return ActionResult(True, f"notified {person}")
 
     def _resolve_place(self, destination: str) -> str:
         if destination in self._world.places:

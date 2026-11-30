@@ -11,8 +11,14 @@ class RuleLayer:
         self.users = users
         self.norms = tuple(norms)
 
-    def check(self, action: Action, world: WorldState) -> Verdict:
-        requester = self.users.get(action.requested_by)
+    def check(self, action: Action, world: WorldState, requester: User | None = None) -> Verdict:
+        """Evaluate every norm; the most restrictive decision wins.
+
+        `requester` overrides the lookup of `action.requested_by`. It is used when the
+        speaker is uncertain and the perception layer provides a conservative profile
+        that merges every plausible speaker (see perception.speaker_id).
+        """
+        requester = requester or self.users.get(action.requested_by)
         if requester is None:
             return Verdict(Decision.DENY, (f"unknown user '{action.requested_by}'",), ("unknown_user",))
         verdicts = [v for n in self.norms if (v := n.evaluate(action, requester, self.users, world))]

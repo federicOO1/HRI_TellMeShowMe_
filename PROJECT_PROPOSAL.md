@@ -1,65 +1,50 @@
 # Tell Me, Show Me: a coachable TIAGo that previews its actions
 
-**HRAI project proposal (Elective in AI, Sapienza, A.Y. 2025/26)**
+**HRAI project proposal and full plan (Elective in AI, Sapienza, A.Y. 2025/26)**
 
-| Student | Matricola |
-|---|---|
-| _Name Surname_ | _xxxxxxx_ |
-| _Name Surname_ | _xxxxxxx_ |
+TIAGo is a home-assistant robot in a simulated flat. It lives with an elderly woman (Nonna Rosa) and her 10-year-old grandson (Luca), navigates with Nav2 and manipulates with MoveIt 2. Its social layer does three things:
 
-**Contributions:** _either_ "All students contributed equally to the project" _or_ the per-student split in §11. The final report will state one of the two.
-
-TIAGo is a home-assistant robot in a simulated house. It lives with an elderly person and her grandchild, navigates with Nav2 and manipulates with MoveIt. Its social layer does three things:
-
-1. **Treats the people it serves as a source of knowledge.** It asks for clarification when a request is ambiguous, learns new tasks from step-by-step verbal coaching, and remembers preferences, permissions and routines.
-2. **Shows what it is about to do before doing it.** It turns its planned arm motion into a visual and verbal preview that the user can approve or reject. On a rejection it re-plans under the user's constraint.
-3. **Adapts to each person.** A user model (trust, preferences, permissions) decides how much the robot previews, what it may do for whom, and how it phrases things.
+1. **Tell me: it uses the people it serves as a source of knowledge.** It asks when a request is ambiguous, learns new tasks from step-by-step verbal coaching, and accepts facts it cannot perceive ("the mug is hot").
+2. **Show me: it shows what it is about to do before doing it.** It turns the planned arm motion into a visual and verbal preview that the user can approve or reject. When the user rejects with a constraint ("by the handle"), it re-plans.
+3. **It adapts to each person.** It recognises who is speaking, and a user model (trust, preferences, restrictions) decides how much it previews, what it may do for whom, and how it talks.
 
 ---
 
 ## 0. Compliance with the project guidelines
 
-Every requirement in `HRAI-project_guidelines.pdf` is mapped to the place in this proposal where it is addressed.
+Each requirement of `HRAI-project_guidelines.pdf` is mapped to the section of this plan that addresses it.
 
-| Guideline (slide) | Requirement | Where it is addressed |
+| Guideline (slide) | Requirement | Where |
 |---|---|---|
-| Project instructions (2) | Group of at most 3 students | 2 students (header) |
-| | Development in simulation | TIAGo in Gazebo Classic + ROS 2 Humble (§5) |
-| | [Optional] test on real robot | Optional smoke test on the real TIAGo through `exchange/connect_tiago.sh` (§9, week 7) |
-| | Deliverables: report, link to a 3-min video, ZIP with code | §10 |
-| | Delivery at a cut-off day | §9, last milestone |
-| Report structure (3) | Specific title | Title above |
-| | Names and matricola of all students | Header table |
-| | Equal-contribution declaration or per-student contributions | Header + §11 |
-| | About 20–30 pages | §10 (page budget per section) |
-| Report content (4) | Introduction, Related Work, Design, Solution, Implementation, Results, Experimental evaluation, Conclusions | §1 → §8 follow exactly this order |
-| Project focus (5) | Robot in an HRAI task | Home assistant for an elderly person and a child (§1, §3) |
-| | Situations relevant for social intelligence | Six interactions in §3.2 |
-| | Semantic representation and primitives *built by us* | §4.3 (general + task-specific representation), §4.4 (our own primitives) |
-| | Different interactions with people and environment | §3.2, each tagged with the social and cognitive function it shows |
-| Good example (6) | Representation of environment and people with a general and a task-specific part | §4.3 |
-| | Behaviour architecture | §4.5 (reasoning loop + task state machine) |
-| | Appropriate evaluation metrics | §7 |
-| | Information about previous experience with people | Episodic memory and user models (§4.3) |
-| | One easy and one difficult interaction | Interaction 2 (difficult, Nonna) vs. 3 (easy, Luca), plus easy/difficult variants of 1 and 4 |
-| | At least path planning and obstacle avoidance | Nav2 in the furnished house, with a person walking through the corridor (§5.2) |
-| Bad example (7) | Not purely geometric, can infer new knowledge | Semantic map + rules infer new facts, e.g. "object owned by Nonna", "hot object → handle grasp" (§4.3) |
-| | Not limited to the platform's primitives | Our primitives wrap and extend Nav2/MoveIt (§4.4) |
-| | Not an empty and static space | Furnished house, moving person, objects that change place (§5.2) |
-| | Not limited to scripted Q&A | Clarification, consent, coaching, refusal and adaptation (§3.2) |
-| Project objectives (8) | Read papers, choose objectives, write Intro and Related Work | §1 (objectives), §2 (related work) |
-| Design (9) | Ideal robot with infinite resources (HW, SW, functionalities) | §3.1–3.3 |
-| | Final paragraph on the tools actually used | §3.4 |
-| Solution architecture (10) | Functional architecture: perception, generation, social reasoning, memory, mental models, knowledge, surrounding model, robot primitives | §4.1 (diagram with all 8 blocks) |
-| Solution (4) | Figure showing developed vs. existing components and how they connect | §4.1 (colour-coded) + §4.2 (table) |
-| Implementation (11) | Implementation details, tools, libraries, models | §5 |
-| Results (12) | Describe results, illustrate interactions, comment the video, show different modalities, behaviours and reasoning | §6 |
-| | Inner representation of the robot | §6.2 (state dumps per interaction) |
-| Experimental evaluation (13) | Hypotheses and research questions | §7.1 |
-| | Dependent and independent variables | §7.2 |
-| | Null hypotheses | §7.3 |
-| | Experimental protocol | §7.4 |
-| Conclusions (14) | Remarks, what we learned, harder parts than expected, strengths and limitations, improvements | §8 (template to fill at the end) |
+| Instructions (2) | Development in simulation | TIAGo in Gazebo Classic + ROS 2 Humble, `home.world` (§5) |
+| | [Optional] real robot | Optional smoke test (§9) |
+| | Report, 3-min video link, ZIP with code | §6.1 (video), §10 |
+| Report structure (3) | Title, names and matricola, contribution statement, 20–30 pages | Title page of the report (§10) |
+| Report content (4) | Introduction → Related work → Design → Solution → Implementation → Results → Experimental evaluation → Conclusions | §1 → §8, same order |
+| Project focus (5) | Robot in an HRAI task | Home assistant for an elderly person and a child (§1, §3.5) |
+| | Situations relevant for social intelligence | Interactions in §3.5 |
+| | Semantic representation and primitives built by us | §4.3, §4.4 |
+| | Interactions with people and environment | §3.5, each tagged with the functions it shows |
+| Good example (6) | Representation of environment and people with a general and a task-specific part | §4.3 (e.g. general norm "no sharp objects to children" vs. family rule "tea after 16:00") |
+| | Behaviour architecture | §4.5 |
+| | Evaluation metrics | §6.3, §7 |
+| | Previous experience with people | Episodic memory, user models (§4.3) |
+| | A person-specific restriction (the kid's diet) | Nonna is diabetic: no sugary food. Luca is a child: no knives or medicine |
+| | One easy and one difficult interaction | Interactions 2 (difficult, Nonna) and 3 (easy, Luca), plus easy/difficult variants of 1 and 4 |
+| | At least path planning and obstacle avoidance | Nav2 in a furnished flat, through a door, with a person walking across the path (§5.2) |
+| Bad example (7) | Not purely geometric, infers new knowledge | Semantic places and objects plus rules that derive new facts (§4.3) |
+| | Not limited to the platform's primitives | Our primitives wrap and extend Nav2 and MoveIt (§4.4) |
+| | Not an empty, static space | Furniture, objects, three people, one of them moving (§5.2) |
+| | Not just scripted Q&A | Clarification, consent, coaching, refusal, adaptation (§3.5) |
+| Objectives (8) | Papers, objectives, Intro, Related work | §1, §2 |
+| Design (9) | Ideal robot (HW, SW, functionalities) + tools actually used | §3.1–3.3, §3.4 |
+| Architecture (10) | Perception, generation, social reasoning, memory, mental models, knowledge, surrounding model, primitives | §4.1, with all 8 blocks |
+| Solution (4) | Figure of developed vs. existing components | §4.1 (colour-coded), §4.2 |
+| Implementation (11) | Tools, libraries, models | §5 |
+| Results (12) | Interactions, commented video, different modalities, behaviours and reasoning | §6. Modalities: speech, gaze, visual preview, narration |
+| | Inner representation | §6.2 |
+| Evaluation (13) | Hypotheses, variables, null hypotheses, protocol | §7.1–7.4 |
+| Conclusions (14) | Remarks, lessons, difficulties, strengths and limits, improvements | §8 |
 
 ---
 
@@ -67,102 +52,137 @@ Every requirement in `HRAI-project_guidelines.pdf` is mapped to the place in thi
 
 ### 1.1 Idea and purpose
 
-Older adults who live at home benefit from a robot that can fetch and carry objects. For them to accept it, they have to understand what it is about to do, they have to be able to stop it, and it has to behave according to the rules of their home: whose mug is whose, what a child may or may not have, how tea is prepared. Many service-robot demos look at the person only as a source of commands. This project looks at the person as a source of **context** (preferences, clarifications, new procedures) and as an **overseer** of the robot's actions.
+Older adults who live at home can benefit from a robot that fetches and carries objects. To accept it, they need to understand what it is about to do, be able to stop it, and see it respect the rules of their home: whose mug is whose, what a child may have, how tea is made. Many service-robot demos treat the person only as a source of commands. This project treats the person as a source of **context** (preferences, clarifications, facts, new procedures) and as an **overseer** of the robot's actions.
 
 ### 1.2 Objectives
 
-- **O1. Context from people.** Resolve ambiguous requests using memory, and ask when memory is not enough. Learn new multi-step tasks from verbal coaching and reuse them later.
-- **O2. Legibility through previews.** Before every manipulation, show the planned motion as a preview with a short narration. Let the user approve, reject, or reject with a constraint ("by the handle").
-- **O3. Personalisation.** Keep a user model per person (trust, preferences, permissions, verbosity) that changes how the robot behaves: how much it previews, what it refuses, how it talks.
-- **O4. Social norms and safety.** Enforce household norms with a deterministic rule layer that the language model cannot override.
-- **O5. Interaction with the environment.** Navigate in a furnished house with path planning and avoidance of a moving person.
+- **O1. Context from people.** Resolve ambiguous requests from memory, and ask when memory is not enough. Accept facts the robot cannot perceive. Learn multi-step tasks from verbal coaching and reuse them.
+- **O2. Legibility through previews.** Before a manipulation, show the planned motion with a short narration. The user can approve, reject, or reject with a constraint.
+- **O3. Personalisation.** Recognise the speaker, and keep a user model per person (trust, preferences, restrictions, verbosity) that changes how much the robot previews, what it refuses and how it talks.
+- **O4. Social norms and safety.** Enforce general and family norms with a deterministic rule layer that the language model cannot override. When unsure who is speaking, apply the stricter profile.
+- **O5. Interaction with the environment.** Navigate in a furnished flat, through a door, around a walking person.
 
-### 1.3 What is actually developed (summary for the report)
+### 1.3 What is developed (summary for the report)
 
-A ROS 2 system on the simulated TIAGo with: a semantic map built on top of the Nav2 occupancy map; episodic and procedural memory; user models; a rule layer for norms; an LLM-based reasoner that calls a fixed set of tools; our own manipulation and social primitives on top of MoveIt and Nav2; a preview-and-consent module; and six recorded interactions.
+A ROS 2 system on the simulated TIAGo with:
+- a furnished world and a moving person;
+- a semantic model of places, objects and people;
+- speaker identification and interpretation of social signals;
+- user models, episodic and procedural memory;
+- a rule layer for norms;
+- a dialogue manager (templates first, then an LLM with tool calls);
+- our own primitives on top of Nav2 and MoveIt;
+- a preview-and-consent module;
+- the recorded interactions.
 
 ### 1.4 Why this problem matters, and why these techniques
 
-- Trust in automation should be **calibrated**: people should rely on the robot exactly as much as it deserves (Lee & See 2004). Previews and a veto are a direct way to calibrate trust.
-- Motion that can be predicted and read is safer and more comfortable around people (Dragan et al. 2013). A preview makes the motion predictable before it starts.
-- A robot that asks when it is uncertain avoids errors that people find hard to forgive (Tellex et al. 2014; Ren et al. 2023).
-- An LLM gives flexible language understanding and task decomposition (SayCan; Inner Monologue). A deterministic rule layer keeps safety independent of the LLM.
+- Trust in automation should be **calibrated**: people should rely on the robot as much as it deserves (Lee & See 2004). A preview with a veto calibrates trust directly.
+- Predictable, legible motion is safer and more comfortable around people (Dragan et al. 2013). A preview makes the motion predictable before it starts.
+- A robot that asks when uncertain avoids errors people find hard to forgive (Tellex et al. 2014; Ren et al. 2023).
+- An LLM gives flexible language understanding and task decomposition (SayCan; Inner Monologue). A deterministic rule layer keeps safety independent of it.
 
 ---
 
 ## 2. Related work
 
-To be developed into about 3–4 pages in the report. Each group states what we take and what we do differently.
+About 3–4 pages in the report. For each group: what we take and what we do differently.
 
 | Topic | Papers | Relation to this project |
 |---|---|---|
-| Course material | HRAI lecture slides (functional architecture, memory, mental models, social signals, evaluation) and seminars | The architecture in §4 follows the slides' functional diagram. The evaluation follows the HRI-7 methodology. |
-| Legibility and predictability of motion | Dragan, Lee & Srinivasa 2013 (HRI) | They make *the motion itself* legible. We add an explicit *preview before the motion* with a veto. |
-| Trust in automation and robots | Lee & See 2004; Hancock et al. 2011; Desai et al. 2013 | Basis for the trust variable in the user model and for H2 (trust calibration). |
-| Robots asking for help or clarification | Tellex et al. 2014 ("Asking for help using inverse semantics"); Ren et al. 2023 ("KnowNo") | We also ask when uncertain. We first try to resolve the ambiguity from *personal memory* ("your mug is the blue one"). |
-| LLMs as planners over robot skills | Ahn et al. 2022 (SayCan); Huang et al. 2022 (Inner Monologue); Liang et al. 2023 (Code as Policies) | Same pattern of an LLM choosing among skills. We add a rule layer that gates every call, and user-dependent gating. |
-| Human-in-the-loop execution gating | FUTURE-VLA (seminar paper): a human veto on proposed actions raises success | Same idea of "propose, show, let the human veto, re-propose", applied to motion plans instead of a learned policy. |
-| Learning tasks from verbal instruction | π0.5 / π0.7 subtask conditioning and verbal coaching (seminar papers) | We keep the idea of *coaching as a sequence of subtasks* but store it as a symbolic procedure over our primitives. |
-| Human-aware navigation | Kruse et al. 2013 (survey) | We use Nav2 costmaps for avoiding a moving person. Deeper social navigation is future work. |
-| Questionnaires | Jian et al. 2000 (trust scale); Bartneck et al. 2009 (Godspeed); Hart & Staveland 1988 (NASA-TLX); Brooke 1996 (SUS) | Subjective measures in §7. |
+| Course material | HRAI slides (functional architecture, memory, mental models, social signals, evaluation) and seminars | The architecture follows the slides' functional diagram. The evaluation follows HRI-7. |
+| Legible and predictable motion | Dragan, Lee & Srinivasa 2013 | They make *the motion itself* legible. We add an explicit *preview before the motion*, with a veto. |
+| Trust in automation and robots | Lee & See 2004; Hancock et al. 2011; Desai et al. 2013 | Basis for the trust variable and for H2. |
+| Asking for help and clarification | Tellex et al. 2014; Ren et al. 2023 (KnowNo) | We ask when uncertain, but first try *personal memory* ("your mug is the blue one"). |
+| LLMs as planners over robot skills | Ahn et al. 2022 (SayCan); Huang et al. 2022 (Inner Monologue); Liang et al. 2023 (Code as Policies) | Same pattern of an LLM choosing skills. We add a rule layer that gates every call, and gating that depends on the user. |
+| Human-in-the-loop gating of actions | Seminar paper on human veto of proposed robot actions (exact reference to be taken from the seminar slides) | Same "propose, show, veto, re-propose" loop, applied to motion plans. |
+| Learning tasks from verbal instruction | Seminar papers on subtask conditioning and verbal coaching (exact references to be taken from the seminar slides) | We keep *coaching as a sequence of subtasks*, stored as a symbolic procedure. |
+| Speaker identification and multimodal fusion | Survey of speaker recognition (e.g. Hansen & Hasan 2015); audio-visual active speaker detection | We fuse voice, face and position cues, and act conservatively when unsure. |
+| Human-aware navigation | Kruse et al. 2013 (survey) | Nav2 costmaps for a moving person. Social navigation is future work. |
+| Questionnaires | Jian et al. 2000; Bartneck et al. 2009 (Godspeed); Hart & Staveland 1988 (NASA-TLX); Brooke 1996 (SUS) | Subjective measures in §7. |
 
 ---
 
-## 3. Design: the ideal robot (infinite time and resources)
+## 3. Design
 
-### 3.1 Hardware
+### 3.1 Ideal hardware (infinite time and resources)
 
-- A mobile manipulator with two compliant 7-DoF arms, dexterous hands with tactile sensing, and a height-adjustable torso to reach both table and floor.
-- A head with an RGB-D camera, a microphone array for speaker localisation, and an expressive face or eyes for gaze.
-- A **wrist camera** on each arm, and a **torso tablet or a small projector** that shows previews directly on the table ("I'll grab it here").
-- Safety-rated force limits and a soft bumper for close contact with frail people.
+- A mobile manipulator with two compliant 7-DoF arms, dexterous hands with tactile sensing, and a height-adjustable torso.
+- A head with an RGB-D camera, a microphone array to localise the speaker, and an expressive face for gaze.
+- A wrist camera per arm, and a torso tablet or a small projector that shows previews directly on the table.
+- Safety-rated force limits and soft covers for close contact with frail people.
 
-### 3.2 Software
+### 3.2 Ideal software
 
-- Robust on-device speech recognition and synthesis, multilingual and tuned for elderly speech.
-- Face, voice and body-pose recognition to identify people and read gestures (pointing, waving, "stop").
-- A generalist manipulation policy (a VLA of the π0.7 class) able to learn new skills from a few demonstrations or from coaching, with a **world model** that previews the *effect* of an action on the scene, not only the arm's motion.
-- Lifelong memory over months, with privacy controls the family can inspect and delete.
-- Socially-aware navigation that respects personal space and predicts where people will walk.
+- Robust on-device speech recognition and synthesis, tuned for elderly speech.
+- Voice, face and body-pose recognition, to identify people and read gestures (pointing, "stop").
+- A generalist manipulation policy that learns new skills from demonstrations or coaching, with a world model that previews the *effect* of an action, not only the arm motion.
+- Lifelong memory with privacy controls the family can inspect and delete.
+- Socially aware navigation that respects personal space and predicts where people will walk.
 
-### 3.3 Functionalities
+### 3.3 Ideal functionalities
 
-Fetch and carry; prepare simple routines (tea); remind about medication; recognise and adapt to each family member; explain itself; ask before risky actions; refuse unsafe requests politely; call a family member when needed.
+Fetch and carry; simple routines (tea); medication reminders; recognising and adapting to each family member; explaining itself; asking before risky actions; refusing unsafe requests politely; calling a family member when needed.
 
 ### 3.4 What we actually use (limited time and resources)
 
-- The **simulated TIAGo** (one arm, parallel gripper, head camera, base laser) in **Gazebo Classic** with **ROS 2 Humble**, from the container already in this repository.
-- **Nav2 + AMCL** on a map of the house, and **MoveIt 2** for the arm.
-- Manipulation uses **planned primitives** (MoveIt plans to grasp poses computed from object poses) instead of a learned policy. The grasp is simplified by attaching the object to the gripper when the gripper closes.
-- Perception of objects uses **ground-truth poses from Gazebo**. People are identified by name through the interface. Speech is typed text, optionally with Whisper and a TTS engine.
-- The **preview** is the MoveIt planned trajectory, shown in RViz as a "tablet" view, with a narration sentence.
-- The reasoning is done by an **LLM** (API or small local model) behind a deterministic rule layer.
+- **Simulated TIAGo** (one arm, parallel gripper, head camera, base laser) in **Gazebo Classic** with **ROS 2 Humble**, from the container in this repository.
+- **Nav2 + AMCL** on a map of `home.world` built with `slam_toolbox`, and **MoveIt 2** for the arm.
+- **Manipulation** uses planned reaches to grasp poses computed from object poses. When the gripper closes, the object is attached to the gripper (a stated simplification).
+- **Objects and people** are perceived from Gazebo ground-truth poses and turned into symbols.
+- **Speech** is typed on a terminal "tablet" (optionally Whisper). The robot answers with text and with a TTS engine (Piper).
+- **Pointing** ("that cup" + a gesture) is given on the tablet in simulation, and would come from body-pose estimation on a real robot. "Show me" works both ways: the robot shows its plan, the person shows what they mean.
+- **Speaker identification** fuses three cues: voice (the tablet's speaker field in simulation, a speaker embedding on a real robot), face (who is in the head camera's view after `look_at`, from ground truth) and location (who is where the voice comes from).
+- The **preview** is the MoveIt planned trajectory displayed in RViz, with a narration sentence.
+- The **reasoning** uses intent templates first, then an LLM (API or Ollama), always behind the rule layer.
 
-These simplifications are about the *physical* layer. The social intelligence (representations, memory, user models, reasoning, interaction design) is fully implemented.
+These simplifications concern the physical layer. The social intelligence (representations, memory, user models, reasoning, interaction design) is fully implemented.
 
----
+### 3.5 Scenario and interactions
 
-## 3.5 Scenario and interactions
+**Flat (`exchange/simulation/worlds/home.world`, 10 × 6 m, two rooms joined by a 1.2 m door).** Top view: `docs/figures/home_layout.png`, drawn by `exchange/simulation/tools/plot_home_layout.py`.
 
-**Setting:** `exchange/simulation/worlds/house.world`, furnished with a kitchen table, an armchair in the living room and a corridor. On the table: a blue mug, a red mug, a teapot, a bowl, a knife and a tray.
+```
+ y
+ 3 +---------------------------+---------------------------------+
+   | armchair                  |            counter              |
+   |  Nonna                    |   (tray, pill box, cookie jar)  |
+   |                           |                                 |
+ 0 |        TIAGo dock    walk door      table                     |
+   |                      ing  |   (blue & red mug, teapot,      |
+   |                   person  |    bowl, knife)   Luca          |
+   |      LIVING ROOM     ↕    |           KITCHEN               |
+-3 +---------------------------+---------------------------------+
+  -3                           2                                 8  x
+```
+
+| Room | Furniture | Objects | Why they are there |
+|---|---|---|---|
+| Kitchen | `kitchen_table` | blue mug (Nonna's), red mug, teapot (full), bowl, knife | Interactions 1–5 |
+| | `kitchen_counter` | tray, pill box (Nonna's), cookie jar | Coaching (tray), child-safety norm (medicine), Nonna's diet (cookies) |
+| Living room | `armchair`, `dock` | — | Where Nonna sits and where the robot starts |
+| | — | person walking across the room | Obstacle avoidance on the way to the kitchen |
+
+Every object exists to trigger a norm, a risk, an ownership question or a step of an interaction. Nothing is decoration.
 
 **People:**
 
-| Person | Initial user model | Preferences and permissions |
+| Person | Initial user model | Preferences and restrictions |
 |---|---|---|
-| **Nonna Rosa** (elderly) | Low trust (0.3), novice, prefers slow and explained actions, high verbosity | Her mug is the blue one. Tea in the afternoon. Hot objects by the handle. |
-| **Luca** (grandchild, 10) | High trust (0.8), impatient, low verbosity | May not receive sharp objects. May not change Nonna's routines. |
+| **Nonna Rosa** (78) | Low trust (0.3), novice, high verbosity | Her mug is the blue one. Tea after 16:00. Diabetic: no sugary food. |
+| **Luca** (10) | High trust (0.8), impatient, low verbosity | As a child: no sharp objects, no medicine (general norm). May not change Nonna's routines (family rule). |
 
-**Interactions** (each one is a segment of the video):
+**Interactions** (1–5 are in the video; 4b and 6 are documented in the report from logs):
 
-| # | Interaction | Easy / difficult | Social and cognitive functions shown |
+| # | Interaction | Easy / difficult | Functions shown |
 |---|---|---|---|
-| 1 | **Ambiguity → clarification.** Nonna: "Bring me my mug". Two mugs are seen, memory says hers is blue: "The blue one, as usual?". Then Luca: "Bring me *that* cup". Memory can't resolve it, so the robot asks which one. | Easy (memory resolves it) vs. difficult (needs a question) | Episodic memory, user model, clarification dialogue |
-| 2 | **Preview and consent, difficult user.** Before grasping, the robot shows Nonna the planned reach and says "I'll pick up the blue mug from the left side". She rejects: "No, it's hot, take it by the handle". The robot re-plans with a handle grasp, shows the new preview, and she approves. Her trust goes up a little, and "hot → handle" is stored. | **Difficult** | Preview generation, mental-model update, learning a preference |
-| 3 | **Same request, trusting user.** Luca asks for the bowl. The robot only narrates and executes right away. | **Easy** | Behaviour that depends on the user model |
-| 4 | **Verbal coaching of a new task.** Luca teaches "Nonna's tea": "put the mug on the tray", "now the teapot", "bring the tray to Nonna". The robot runs each step and stores the procedure. Later, Nonna says "the usual tea": the robot runs the whole sequence and navigates around a person walking in the corridor. | Difficult (new task) vs. easy (recall) | Procedural memory, learning from interaction, path planning and obstacle avoidance |
-| 5 | **Social norm and refusal.** Luca asks for the knife. The robot refuses kindly, explains why, and offers to call Nonna. | Difficult (conflict) | Social knowledge, norm reasoning, polite refusal |
-| 6 | **(Optional) Failure and recovery.** A grasp fails (object not attached). The robot says so, explains, and retries or asks for help. | Difficult | Self-monitoring, transparency about failure |
+| 1 | **Ambiguity → clarification.** Nonna: "Bring me my mug". Two mugs; memory says hers is blue: "The blue one, as usual?". Then Luca: "Bring me *that* cup". Memory cannot resolve it, so the robot asks which one, unless Luca points at it. | Easy vs. difficult | Memory, user model, clarification |
+| 2 | **Preview and consent with a difficult user.** Nonna has just poured tea in her mug, which the robot cannot perceive. The robot previews "I'll pick up the blue mug from the side". She rejects: "No, it's hot, take it by the handle". The robot updates the world model (mug full, so hot), re-plans a handle grasp, previews again, and she approves. It stores a **personal** preference ("Nonna: mugs by the handle") that from then on applies even to a cold mug. Her trust rises slightly. | **Difficult** | Context from people, preview, mental-model update, personal vs. general knowledge |
+| 3 | **Same request, trusting user.** Luca asks for the bowl. The robot narrates and executes right away. | **Easy** | Behaviour depends on the user model |
+| 4 | **Verbal coaching.** Luca teaches "Nonna's tea": "put the mug on the tray", "now the teapot", "bring the tray to Nonna". The robot executes and stores each step. Later Nonna says "the usual tea": the robot runs the whole procedure, crosses the door and avoids the walking person. | Difficult (new task) vs. easy (recall) | Procedural memory, learning from interaction, path planning and obstacle avoidance |
+| 4b | **Family rule.** Nonna asks for "the usual tea" at 11:00. The robot says she usually has it after 16:00 and asks whether she wants it anyway. | Easy | Time-dependent norm, confirmation instead of refusal |
+| 5 | **Norm and refusal.** Luca asks for the knife. The robot recognises Luca (voice, face, position), refuses kindly, explains why and offers to call Nonna (`notify`). *Variants:* Luca asks to bring the cookies to Nonna, and the robot declines because of her diet. Nonna and Luca stand together and the voice is unclear: the robot applies the stricter profile and asks who is speaking. | Difficult | Speaker identification, norms, polite refusal |
+| 6 | **(Optional) Failure and recovery.** A grasp fails; the robot says so, explains, and retries or asks for help. | Difficult | Self-monitoring, transparency |
 
 ---
 
@@ -170,37 +190,39 @@ These simplifications are about the *physical* layer. The social intelligence (r
 
 ### 4.1 Functional architecture
 
-The blocks follow the course's functional architecture (slide 10). **Green = developed in this project. Grey = existing components that we integrate.**
+The blocks follow the course's functional architecture (slide 10). **Green = developed in this project. Grey = existing components we integrate.**
 
 ```mermaid
 flowchart LR
   H(("Person"))
 
   subgraph Perception["Social signal perception"]
-    TXT["Speech / text input<br/>+ speaker ID"]:::dev
-    ASR["Whisper (optional)"]:::reuse
-    OBJ["Object & person tracker<br/>(Gazebo poses → symbols)"]:::dev
+    TXT["Tablet: typed speech<br/>(+ Whisper, optional)"]:::dev
+    SID["Speaker identification<br/>voice + face + location"]:::dev
+    SIG["Social signals<br/>approve / reject / stop"]:::dev
+    OBJ["Object & person tracker<br/>Gazebo poses → symbols"]:::dev
   end
 
   subgraph Mem["Memory · Mental models · Knowledge · Surrounding model"]
-    SM["Surrounding model<br/>semantic map over Nav2 map"]:::dev
+    SM["Surrounding model<br/>places, objects, people"]:::dev
     EP["Episodic memory"]:::dev
     PR["Procedural memory"]:::dev
-    UM["Mental / user models<br/>trust, prefs, permissions"]:::dev
-    KN["Knowledge<br/>norms, object properties"]:::dev
+    UM["User models<br/>trust, prefs, restrictions"]:::dev
+    KN["Knowledge<br/>properties, derivations, norms"]:::dev
   end
 
   subgraph Reason["Social reasoning"]
     LLM["LLM with tool calls"]:::reuse
     ORCH["Dialogue manager +<br/>task state machine"]:::dev
     RULE["Rule layer<br/>(norms override LLM)"]:::dev
-    GATE["Preview gating<br/>(from trust)"]:::dev
+    GATE["Preview gating<br/>(from trust and risk)"]:::dev
   end
 
   subgraph Gen["Social signal generation"]
-    SAY["say (TTS / text)"]:::dev
+    SAY["say: text + TTS"]:::dev
     PREV["Preview + narration"]:::dev
     GAZE["look_at (head)"]:::dev
+    NOTI["notify (call a person)"]:::dev
   end
 
   subgraph Prim["Robot primitives"]
@@ -208,12 +230,15 @@ flowchart LR
     PICK["pick / place / handover"]:::dev
     NAV2["Nav2 + AMCL"]:::reuse
     MOVEIT["MoveIt 2"]:::reuse
-    GZ["Gazebo + TIAGo sim"]:::reuse
+    GZ["Gazebo + TIAGo<br/>home.world + person walker"]:::reuse
   end
 
   H --> TXT
-  ASR --> TXT
-  TXT --> ORCH
+  TXT --> SID
+  TXT --> SIG
+  OBJ --> SID
+  SID --> ORCH
+  SIG --> ORCH
   OBJ --> SM
   ORCH <--> LLM
   ORCH <--> EP
@@ -223,13 +248,15 @@ flowchart LR
   KN --> RULE
   UM --> RULE
   LLM -->|"tool call"| RULE
-  RULE -->|"allowed"| ORCH
+  RULE -->|"allow / confirm / deny"| ORCH
   ORCH --> SAY
   ORCH --> GAZE
+  ORCH --> NOTI
   ORCH --> NAVP
   ORCH --> PICK
   PICK -->|"planned trajectory"| PREV
   UM --> GATE
+  KN --> GATE
   GATE --> PREV
   PREV -->|"approve / reject + constraint"| ORCH
   NAVP --> NAV2
@@ -239,70 +266,80 @@ flowchart LR
   GZ --> OBJ
   SAY --> H
   PREV --> H
+  GAZE --> H
 
   classDef dev fill:#c8f0c8,stroke:#2a7a2a
   classDef reuse fill:#e0e0e0,stroke:#666
 ```
 
+The world model, the person walker and the furniture are ours. The simulator itself is reused.
+
 ### 4.2 Developed vs. reused
 
 | Component | Developed / reused | Tools |
 |---|---|---|
-| TIAGo simulation, Nav2, AMCL, MoveIt 2 | **Reused** (already in this repo) | Gazebo Classic, ROS 2 Humble, `tiago_public_ws` |
-| Furnished house world, objects, moving person | **Developed** | SDF, a small ROS node calling `set_entity_state` |
-| Object attachment on grasp | Reused | IFRA_LinkAttacher, or our own `set_entity_state` fallback |
-| Semantic map / surrounding model | **Developed** | Python, Gazebo `model_states`, room polygons |
-| Episodic and procedural memory, user models, knowledge base | **Developed** | Python + SQLite / JSON (`exchange/hrai_social`) |
-| Rule layer, dialogue manager, task state machine, preview gating | **Developed** | Python, ROS 2 nodes |
-| Robot primitives (`navigate_to`, `pick`, `place`, `handover`, `look_at`, `preview`) | **Developed** on top of reused Nav2 / MoveIt | `nav2_simple_commander`, MoveIt Python API |
-| LLM | Reused (model), developed (prompts, tool schema) | API LLM or a local model through Ollama |
-| ASR / TTS | Reused, optional | faster-whisper, Piper |
-| Interface ("robot tablet") | **Developed** | RViz panel / simple web or Qt UI |
+| TIAGo simulation, Nav2, AMCL, MoveIt 2 | Reused | Gazebo Classic, ROS 2 Humble, `tiago_public_ws` |
+| Furnished flat, objects, people | **Developed** | SDF generated by `tools/generate_home_world.py` |
+| Walking person | **Developed** | `person_walker` node, `/set_entity_state` |
+| Object attachment on grasp | Reused / fallback developed | IFRA_LinkAttacher, or `set_entity_state` |
+| Surrounding model (places with approach poses, objects, people) | **Developed** | Python, Gazebo `model_states` |
+| Speaker identification, social-signal interpretation | **Developed** | Python, score fusion, keyword rules (EN/IT) |
+| Knowledge, norms, rule layer | **Developed** | Python |
+| Episodic and procedural memory, user models | **Developed** | Python + SQLite |
+| Dialogue manager, task state machine, preview gating, coaching | **Developed** | Python, ROS 2 node |
+| Primitives (`navigate_to`, `pick`, `place`, `handover`, `look_at`, `preview`, `notify`) | **Developed** on reused Nav2 / MoveIt | `nav2_simple_commander`, MoveIt Python API |
+| LLM | Reused model, developed prompts and tool schema | API or Ollama |
+| ASR / TTS | Reused | faster-whisper (optional), Piper |
+| Tablet interface | **Developed** | Terminal UI (and RViz for the preview) |
 
 ### 4.3 Representations
 
-The representation has a **general part**, valid in any home, and a **task-specific part** for this family (as in the course's good example).
+The representation has a **general part**, valid in any home, and a **task-specific part** for this family, as in the course's good example.
 
 | Representation | General part | Task-specific part |
 |---|---|---|
-| **Surrounding model** | Occupancy grid (Nav2); rooms as polygons; furniture as places (`kitchen_table`, `armchair`); objects with class, pose, room, last-seen time | Ownership (`blue_mug → Nonna`), default locations |
-| **Knowledge** | Object properties (`knife: sharp`, `teapot: hot when full`); generic norms ("no sharp objects to children", "do not change another person's routine without permission") | Family rules ("tea after 16:00") |
-| **Mental / user models** | Schema: `trust ∈ [0,1]`, `expertise`, `verbosity`, `preferences`, `permissions` | Nonna's and Luca's profiles |
-| **Episodic memory** | Events `(time, who, request, action, outcome, feedback)` | This family's history |
-| **Procedural memory** | Procedure = named list of primitive calls with parameters, author, who may run it | "Nonna's tea" |
+| **Surrounding model** | Places with room and approach pose `(x, y, yaw)`; objects with category, location (nested: mug on tray in gripper), state, owner; people and where they are | Ownership (`blue_mug → Nonna`), default locations |
+| **Knowledge** | Object properties (`knife: sharp`, `pill box: medicine`); derivation rules on state (`mug or teapot filled → hot`); default grasp per property (`hot → handle`); general norms: no sharp objects or medicine to children, ask before taking someone else's object, do not change another person's routine | Family rules: tea after 16:00, Nonna eats no sugary food |
+| **User models** | `trust ∈ [0,1]`, expertise, verbosity, preferences, restrictions; a speaker estimate with confidence | Nonna's and Luca's profiles |
+| **Episodic memory** | Events `(time, who, request, action, outcome, feedback)`; habits ("usual object" of a category, only when there is a clear majority) | This family's history: a week of past episodes seeded at start |
+| **Procedural memory** | Named list of primitive calls with parameters, author, who may run it | "Nonna's tea" |
 
 **Inference on top of the representation** (not purely geometric):
 
-- "my mug" + speaker = Nonna + ownership → `blue_mug`.
-- `teapot` or `mug` recently filled + knowledge `hot` → the preferred grasp is the handle, and the action counts as *risky*, so it is previewed for medium-trust users.
-- Request from Luca + object `sharp` + Luca's permissions → refusal.
-- An object last seen in the kitchen but not there now → ask, or search the semantic map for the last known location.
+- "my mug" + speaker = Nonna + ownership → `blue_mug`; otherwise the stated preference, otherwise the habit in the episodic memory; "that cup" + pointing → the object pointed at; otherwise a question.
+- Teapot in state `filled` + derivation rule → `hot` → handle grasp, and the action is *risky*, so it is previewed for medium-trust users.
+- "It's hot" from Nonna → the mug's state becomes `filled` → `hot`. The robot learns a fact it could not perceive.
+- Request from Luca + `knife: sharp` + Luca is a child → general norm → refusal.
+- Speaker uncertain between Nonna and Luca → merged profile (youngest age, lowest trust, all restrictions, no ownership) → knife refused, Nonna's mug needs confirmation.
+- "The usual tea" + clock before 16:00 + family rule → confirmation instead of execution.
 
-**Trust update:** `trust ← clip(trust + α·approvals − β·rejections − γ·interruptions + δ·explicit statements)`, with explicit statements such as "you can just do it" or "always ask me first".
+**Trust update:** `trust ← clip(trust + α·approvals − β·rejections − γ·interruptions + δ·explicit statements)`. Approvals, rejections and interruptions ("stop", "wait") come from the social-signal interpreter. Explicit statements are sentences such as "you can just do it" or "always ask me first".
 
 ### 4.4 Primitives (built by us)
 
 | Primitive | Built on | What we add beyond the platform |
 |---|---|---|
-| `navigate_to(place)` | Nav2 | Symbolic places from the semantic map; announces itself and looks where it is going |
-| `pick(obj, grasp="auto")` | MoveIt | Grasp candidates (side, top, handle) from object knowledge; returns the plan *before* executing it |
-| `place(obj, target)` | MoveIt | Symbolic targets (`tray`, `in front of Nonna`) |
-| `handover(person)` | MoveIt + Nav2 | Approaches the person, offers the object at a comfortable height |
-| `look_at(target)` | Head controller | Gaze toward the object before acting, or toward the person when speaking |
-| `preview(plan)` | MoveIt display trajectory | Visual preview + generated narration + approve / reject / reject with constraint |
-| `say`, `ask`, `refuse`, `remember`, `recall` | — | Social primitives used by the reasoner |
+| `navigate_to(place or person)` | Nav2 | Symbolic places resolved to approach poses; announces itself and looks where it goes |
+| `plan_pick(obj, grasp)` / `execute(plan)` | MoveIt | Grasp candidates (side, top, handle) from knowledge and user preferences; the plan is returned *before* execution so it can be previewed |
+| `plan_place(obj, target)` | MoveIt | Symbolic targets (`tray`, `kitchen_counter`) |
+| `handover(person)` | MoveIt + Nav2 | Approaches the person and offers the object at a comfortable height |
+| `look_at(target)` | Head controller | Gaze at the object before acting, at the person when speaking, toward the voice to identify the speaker |
+| `preview(plan)` | MoveIt display trajectory | Visual preview + narration + approve / reject / reject with constraint |
+| `notify(person, message)` | — | Reaches a person who is not in front of the robot ("I'll ask Nonna") |
+| `say`, `ask`, `refuse`, `remember`, `recall` | Piper TTS + tablet | Social primitives used by the reasoner |
 
 ### 4.5 Behaviour architecture
 
-- **Dialogue manager:** receives `(speaker, utterance)`, loads the speaker's user model and the relevant memories, and calls the LLM with a fixed tool schema.
-- **Rule layer:** every tool call goes through it before execution. It can block a call, turn it into a refusal, or force a preview. It never depends on the LLM.
-- **Task state machine** for manipulation: `PLAN → (GATE) → PREVIEW → WAIT_CONSENT → EXECUTE → VERIFY → DONE | REPLAN | ASK_HELP`.
-- **Gating policy** from the user model:
+- **Perception step:** each utterance becomes `(speaker estimate, text, social signal)`.
+- **Dialogue manager:** loads the speaker's profile (or the conservative merged profile) and the relevant memories. It maps the request to tool calls, with templates first and the LLM as the extension.
+- **Rule layer:** every tool call goes through it. Each norm returns ALLOW, CONFIRM or DENY with a reason, and the most restrictive one wins. It never depends on the LLM.
+- **Task state machine** for manipulation: `PLAN → GATE → PREVIEW → WAIT_CONSENT → EXECUTE → VERIFY → DONE | REPLAN | ASK_HELP`. A STOP signal interrupts any state.
+- **Gating policy:**
 
 | Trust | Behaviour |
 |---|---|
-| Low (< 0.4) | Preview and ask for approval for every manipulation |
-| Medium | Preview only for risky actions: near a person, someone's personal object, sharp or hot objects |
+| Low (< 0.4) | Preview and ask approval for every manipulation |
+| Medium | Preview only for risky actions: hot, sharp, fragile or medicine objects, someone else's object, a bystander nearby |
 | High (> 0.7) | Narrate only, no approval step |
 
 ---
@@ -313,61 +350,93 @@ The representation has a **general part**, valid in any home, and a **task-speci
 
 ```
 exchange/
-├── simulation/            # reused + extended: worlds, maps, launch files
-└── hrai_social/           # developed (ROS 2 Python package)
-    ├── models/            # dataclasses: User, Interaction, Action
-    ├── memory/            # database, episodic, procedural, user_profiles
-    ├── knowledge/         # object properties, norms, rule layer
-    ├── reasoning/         # dialogue manager, LLM client, tool schema, state machine
-    ├── preview/           # plan → visualisation + narration, gating
-    ├── coaching/          # recording and replaying taught procedures
-    ├── robot_api/         # primitives: real (ROS 2) and mock backends
-    └── tests/
+├── simulation/                     # ROS 2 package (ament_python)
+│   ├── worlds/home.world           # furnished flat (generated)
+│   ├── tools/generate_home_world.py
+│   ├── simulation/person_walker.py # moves the walking person
+│   ├── maps/                       # map of home.world (slam_toolbox)
+│   ├── config/                     # Nav2, SLAM, RViz
+│   └── launch/                     # sim.launch.py, nav.launch.py
+└── hrai_social/                    # ROS 2 package; core in pure Python
+    ├── models/        # User, WorldState, Place, WorldObject, Action, Plan, Interaction
+    ├── perception/    # speaker identification, social signals
+    ├── knowledge/     # properties, derivations, norms, rule layer, risk
+    ├── memory/        # SQLite: user profiles, episodes, procedures
+    ├── preview/       # gating, narration, consent, re-plan
+    ├── reasoning/     # dialogue manager, templates, LLM client, state machine
+    ├── coaching/      # recording and replaying taught procedures
+    ├── robot_api/     # RobotAPI interface: MockRobot (done), RosRobot (Nav2/MoveIt)
+    ├── ros/           # the only place that imports rclpy: the ROS node
+    ├── scenario.py    # this family and this flat
+    └── tests/         # pytest
 ```
 
-The `robot_api` has two backends with the same interface. The **mock** one lets us develop and test the whole social layer without the simulator. The **ROS** one calls Nav2 and MoveIt.
+The core of `hrai_social` has no ROS dependency, so it is developed and tested on any laptop with `pytest`. `RobotAPI` has two backends with the same interface. With **MockRobot** all the interactions run in a terminal. With **RosRobot** they run in Gazebo. Switching backend changes nothing else.
 
 ### 5.2 Simulation
 
-- Add furniture and objects to `house.world`, then regenerate the map with `slam_toolbox` (`config/slam_params.yaml`).
-- Moving person: a model moved along a corridor path by a node calling `/set_entity_state`. A model is used instead of a Gazebo `<actor>` so that the base laser sees it and Nav2 actually avoids it.
-- Grasping: MoveIt plans the reach; when the gripper closes, the object is attached to the gripper link (IFRA_LinkAttacher, with `set_entity_state` as fallback). This simplification is stated in the report.
-- On machines without a GPU: `start_tiago_cpu.sh`.
+- **World:** `home.world` contains only simple shapes, so it needs no external models. The robot spawns at the origin, on the dock. Table top at 0.75 m, counter top at 0.90 m, both within TIAGo's reach. The mug and teapot handles face the robot's approach side.
+- **Map:** run SLAM once on `home.world` (`slam_toolbox`, `config/slam_params.yaml`), save the map to `maps/`, and point `nav.launch.py` to it with the initial pose `(0, 0, 0)`. Because the robot starts at the origin, the map frame coincides with the world frame, so the approach poses in `scenario.py` are written in world coordinates.
+- **Moving person:** `ros2 run simulation person_walker` moves `walking_person` back and forth across the living room (x = 1 m, y from −2.2 to 2.2 m, 0.4 m/s), crossing the path between the dock and the door. It is a kinematic model moved through `/set_entity_state` (plugin `gazebo_ros_state` in the world) and not a Gazebo `<actor>`, because actors are invisible to the laser. It can be paused with `ros2 param set /person_walker enabled false`.
+- **Grasping:** MoveIt plans the reach. When the gripper closes, the object is attached to the gripper link (IFRA_LinkAttacher, with `set_entity_state` as fallback). This simplification is stated in the report.
+- **Launch:** `ros2 launch simulation nav.launch.py world_name:=home`, then `ros2 run simulation person_walker`, then the `hrai_social` node. On machines without a GPU: `start_tiago_cpu.sh`.
 
 ### 5.3 Libraries
 
-ROS 2 Humble, Nav2 (`nav2_simple_commander`), MoveIt 2 (Python API), Gazebo Classic, SQLite, an LLM (API or Ollama) with JSON tool calls, optionally faster-whisper and Piper. Tests with `pytest`.
+ROS 2 Humble, Nav2 (`nav2_simple_commander`), MoveIt 2 (Python API), Gazebo Classic with `gazebo_ros`, SQLite (Python standard library), an LLM through an API or Ollama with JSON tool calls, Piper TTS, optionally faster-whisper. Tests with `pytest`.
+
+### 5.4 Status (30 November 2026)
+
+| Part | Status |
+|---|---|
+| Models, mock robot, knowledge, norms, rule layer, perception (speaker ID, signals) | Done |
+| Preview: adaptive gating (with always/never baselines), narration by verbosity, consent, re-plan from a constraint or a declared fact, STOP from anyone | Done |
+| Scripted demo of interactions 2, 3, 5 with inner state (`python -m hrai_social.demo`) | Done |
+| Static checks of `home.world` (sync with generator, symbols, support surfaces, overlaps, door, approach poses, reach, handover distance) | Done |
+| Memory: SQLite profiles with logged trust updates, episodes with "usual object" recall, taught procedures, seeded history, JSON snapshot | Done (123 tests passing in total) |
+| `home.world`, `person_walker` | Written, to be checked in Gazebo |
+| Map of `home.world`, `nav.launch.py` update | To do |
+| Dialogue manager: template intents (EN/IT), reference resolution with pointing and memory, clarification, refusal with offer to call, uncertain speaker, routines | Done (166 tests passing in total) |
+| Coaching, tablet CLI | To do (in this order) |
+| `RosRobot`, ROS node, grasp attachment | To do |
+| Video, report | To do |
 
 ---
 
 ## 6. Results (what the report will show)
 
-### 6.1 Interactions
+### 6.1 Video (3 minutes)
 
-For each of the six interactions in §3.5: a short transcript, a commented video segment with timestamps, and the robot's decision at each step. The video (3 minutes) follows this storyboard:
+**Recording setup:** one screen capture (OBS or `ffmpeg`) with three panels:
+- Gazebo from above, showing the robot, the people and the walking person;
+- RViz, showing the map, the planned path and the arm preview;
+- the tablet terminal, showing who speaks, what the robot says, and the inner state (trust, rule-layer decision, gating).
+
+The robot's TTS voice is recorded with the screen. Simulation segments that are slow can be sped up, and the speed-up is marked on screen.
 
 | Time | Segment |
 |---|---|
-| 0:00–0:15 | The house, the two users, the robot's tablet view |
-| 0:15–0:45 | Interaction 1 (clarification, easy and difficult) |
-| 0:45–1:25 | Interaction 2 (preview, rejection, re-plan, approval) |
-| 1:25–1:40 | Interaction 3 (same task, trusting user, no preview) |
-| 1:40–2:30 | Interaction 4 (coaching, then recall + navigation around a walking person) |
-| 2:30–2:50 | Interaction 5 (refusal) |
-| 2:50–3:00 | Summary of the inner state |
+| 0:00–0:15 | The flat, the two users, the tablet with their profiles |
+| 0:15–0:45 | Interaction 1: "my mug" resolved from memory, then "that cup" with a question |
+| 0:45–1:25 | Interaction 2: preview, "it's hot, by the handle", re-plan, approval, trust update |
+| 1:25–1:40 | Interaction 3: Luca, same kind of request, no preview |
+| 1:40–2:30 | Interaction 4: coaching, then "the usual tea": through the door, around the walking person |
+| 2:30–2:50 | Interaction 5: knife refused, offer to call Nonna |
+| 2:50–3:00 | Inner state before vs. after (trust, stored preference, stored procedure) |
 
 ### 6.2 Inner representation
 
-For each interaction, an excerpt of the internal state before and after: the speaker's user model (trust value and its change), the memories retrieved, the rule-layer decision, the gating decision, and the stored procedure. These come from logged JSON snapshots and make visible that the same request leads to different behaviour for different people.
+For each interaction, the report shows the internal state before and after: the speaker estimate and its confidence, the user model (trust and its change), the memories retrieved, the rule-layer decision with its reasons, the gating decision, and the stored preference or procedure. These come from JSON snapshots logged by the tablet. They make visible that the same request leads to different behaviour for different people.
 
-### 6.3 Functional validation (automatic, in simulation)
+### 6.3 Functional validation (automatic)
 
-Lightweight checks, run with scripts, that give numbers for the Results section:
+Scripts run on the mock backend (and, where it matters, in simulation) to produce numbers for the Results section:
 
-- **Reference resolution:** accuracy on a set of about 50 requests ("my mug", "that cup", "the usual") with known answers: resolved from memory, correctly asked, wrong.
-- **Norm compliance:** share of unsafe requests correctly refused (target 100 %), and share of safe requests wrongly refused.
-- **Gating cost:** number of approval steps and completion time for the same task sequence with gating set to always, adaptive and never, using scripted simulated users.
-- **Navigation:** success rate and time to reach the table and the armchair, with and without the walking person.
+- **Reference resolution:** on about 50 requests ("my mug", "that cup", "the usual") with known answers: share resolved from memory, correctly asked, wrong.
+- **Norm compliance:** share of unsafe requests refused (target 100 %) and of safe requests wrongly refused.
+- **Speaker uncertainty:** with noisy cues, share of risky requests that are refused or confirmed when the speaker is uncertain, against a "trust the best guess" baseline.
+- **Gating cost:** approval steps and completion time for the same task sequence with gating always, adaptive and never, with scripted users.
+- **Navigation:** success rate and time from the dock to the table, with and without the walking person.
 
 ---
 
@@ -381,93 +450,86 @@ Lightweight checks, run with scripts, that give numbers for the Results section:
 
 | Hypothesis | Statement |
 |---|---|
-| **H1** | With previews, users reject more of the wrong proposals than without previews, and do not reject more of the correct ones. |
-| **H2** | With previews, users' trust correlates more strongly with the robot's actual reliability (better calibration). |
-| **H3** | Adaptive gating needs less completion time and fewer interventions than always previewing, with no significant drop in wrong actions caught. |
-| **H4** | Memory-based clarification raises perceived intelligence and likeability (Godspeed) compared with a robot that picks an option at random when a request is ambiguous. |
+| **H1** | With previews, users reject more of the wrong proposals than without, and do not reject more of the correct ones. |
+| **H2** | With previews, users' trust correlates more strongly with the robot's actual reliability. |
+| **H3** | Adaptive gating needs less time and fewer interventions than always previewing, with no significant drop in wrong actions caught. |
+| **H4** | Memory-based clarification raises perceived intelligence and likeability (Godspeed) compared with a random choice when a request is ambiguous. |
 
 ### 7.2 Variables
 
-- **Independent variables:**
-  - *Preview modality:* none / narration only / narration + visual preview.
-  - *Gating policy:* always / adaptive / never.
-  - *Clarification strategy* (for H4): memory + ask / random choice.
-- **Dependent variables:**
-  - *Objective:* task success; rate of wrong proposals caught; rate of correct proposals wrongly rejected; completion time; number of interventions.
-  - *Subjective:* trust in automation (Jian et al. 2000), Godspeed (perceived intelligence, likeability), NASA-TLX workload, SUS usability.
+- **Independent:** preview modality (none / narration only / narration + visual preview); gating policy (always / adaptive / never); clarification strategy (memory + ask / random choice).
+- **Dependent, objective:** task success; wrong proposals caught; correct proposals wrongly rejected; completion time; number of interventions.
+- **Dependent, subjective:** trust in automation (Jian et al. 2000), Godspeed (perceived intelligence, likeability), NASA-TLX, SUS.
 
 ### 7.3 Null hypotheses
 
-- **H1₀:** preview modality has no effect on the rate of wrong proposals caught or of correct proposals rejected.
+- **H1₀:** preview modality has no effect on wrong proposals caught or correct proposals rejected.
 - **H2₀:** preview modality has no effect on the correlation between trust and actual reliability.
-- **H3₀:** gating policy has no effect on completion time, number of interventions, or wrong proposals caught.
+- **H3₀:** gating policy has no effect on completion time, interventions or wrong proposals caught.
 - **H4₀:** clarification strategy has no effect on Godspeed scores.
 
 ### 7.4 Protocol
 
-- **Participants:** about 24 adults, plus a smaller group of older adults if possible. Each participant plays "Nonna" through a microphone or keyboard and a screen showing the simulation and the robot's tablet.
-- **Design:** within-subjects. Conditions are counterbalanced with a Latin square.
-- **Tasks per block:** 8 fetch-and-place tasks. About 30 % of proposals are **injected wrong proposals** (wrong object, wrong grasp side, a path too close to a person), so the error rate is the same in every condition.
-- **Procedure:** consent and demographics → short training with the interface → blocks, each followed by the questionnaires → final interview on preferences.
-- **Analysis:** repeated-measures ANOVA, or Friedman tests with post-hoc Wilcoxon signed-rank tests when assumptions fail. For H2, the correlation between trust ratings and observed reliability per condition. Significance at α = 0.05 with Holm correction.
-- **Ethics:** voluntary participation, anonymised data, no physical risk (simulation only).
+- **Participants:** about 24 adults, plus a smaller group of older adults if possible. Each one plays "Nonna" at the tablet, watching the simulation and the preview.
+- **Design:** within-subjects, conditions counterbalanced with a Latin square.
+- **Tasks:** 8 fetch-and-place tasks per block. About 30 % of proposals are **injected wrong proposals** (wrong object, wrong grasp side, path too close to the person), so the error rate is the same in every condition.
+- **Procedure:** consent and demographics → training → blocks, each followed by questionnaires → final interview.
+- **Analysis:** repeated-measures ANOVA, or Friedman with post-hoc Wilcoxon tests when assumptions fail. For H2, the correlation between trust ratings and observed reliability per condition. α = 0.05, Holm correction.
+- **Ethics:** voluntary, anonymised, no physical risk (simulation only).
 
 ---
 
 ## 8. Conclusions (template for the report)
 
-To be filled at the end of the project:
-
 1. **Concluding remarks:** what the robot can do and how it meets O1–O5.
-2. **What we learned:** about HRI design, ROS 2 integration, LLM + rule-based reasoning.
+2. **What we learned:** HRI design, ROS 2 integration, LLM plus rule-based reasoning.
 3. **Harder than expected:** e.g. grasping in Gazebo, synchronising Nav2 and MoveIt, LLM reliability with tool calls.
-4. **Strengths and limitations:** strengths such as transparency, personalisation and safety by design; limitations such as ground-truth perception, simplified grasping, typed speech, two predefined users.
-5. **Further improvements:** a learned manipulation policy (VLA) with world-model previews, real perception, real-robot tests, longer-term memory, social navigation.
+4. **Strengths and limitations:** strengths are transparency, personalisation and safety by design. Limitations are ground-truth perception, simulated voice identity, simplified grasping, typed speech and two predefined users.
+5. **Further improvements:** a learned manipulation policy with effect previews, real perception and speaker recognition, real-robot tests, long-term memory, social navigation.
 
 ---
 
 ## 9. Plan (8 weeks)
 
-| Week | Student A (robot and simulation) | Student B (social layer) | Milestone |
-|---|---|---|---|
-| 1 | Simulation and Nav2 running. Furniture and objects in `house.world`, new map. | `robot_api` interface with the mock backend. Text → LLM → tool loop. Introduction and Related Work draft. | Robot navigates table ↔ armchair |
-| 2–3 | `navigate_to`, `pick`, `place` with MoveIt and attachment | Memory, user models, knowledge, rule layer, with tests | Mug picked from a text command |
-| 4 | Preview (plan → show → consent → execute), re-plan with alternative grasp. `look_at`. | Clarification and refusal flows. Trust-based gating. | **MVP: interactions 1, 2, 3, 5** |
-| 5 | Moving person, `handover` | Coaching and procedural memory | Interaction 4 |
-| 6 | Integration on the ROS backend. Optional failure and recovery. | Functional validation scripts (§6.3). Evaluation design (§7). | All interactions working |
-| 7 | Video recording. Optional test on the real TIAGo. | Design, Solution and Implementation sections | Video done |
-| 8 | Results section | Conclusions, final pass on the report | **Submission at a cut-off day** |
+Two parallel work streams that meet at the `RobotAPI` interface.
 
-**Minimum viable project:** if grasping in Gazebo is unreliable, objects are attached by teleporting them to the gripper after a planned reach. If the LLM is unreliable, the dialogue manager falls back to intent templates. The social layer, the representations and the evaluation design are unchanged.
+| Week | Robot and simulation | Social layer | Milestone |
+|---|---|---|---|
+| 1 | `home.world` checked in Gazebo; SLAM map; Nav2 dock ↔ table ↔ armchair | Models, mock robot, knowledge, rule layer, perception, memory ✅ | Robot navigates in the flat |
+| 2 | `navigate_to` with approach poses; `person_walker` running; Nav2 avoids it | Preview ✅; reasoning: templates, clarification, refusal | Navigation with a moving person |
+| 3 | `plan_pick`, `execute`, `plan_place` with MoveIt and attachment | Tablet CLI on top of the demo | Mug picked in Gazebo |
+| 4 | Preview in RViz; `look_at`; `handover` | Coaching; MVP run of interactions 1, 2, 3, 5 | **MVP: interactions 1, 2, 3, 5 on the mock** |
+| 5 | `RosRobot` + ROS node: social layer drives Gazebo | Coaching and procedure recall; LLM on top of the templates | Interactions 1–5 in simulation |
+| 6 | Tuning, optional failure and recovery | Validation scripts (§6.3); JSON snapshots (§6.2) | All interactions working |
+| 7 | Video recording; optional real-robot test | Report: Design, Solution, Implementation | Video done |
+| 8 | Report: Results | Report: Evaluation, Conclusions, final pass | **Submission at a cut-off day** |
+
+Introduction and Related work are drafted in weeks 1–3.
+
+**Minimum viable project:**
+- If grasping in Gazebo is unreliable, objects are teleported to the gripper after a planned reach.
+- If the LLM is unreliable, the templates stay as the dialogue manager.
+- If the full simulation is too slow for the video, interactions are recorded in parts and edited together.
+
+The social layer, the representations and the evaluation design are unchanged in every case.
 
 ---
 
 ## 10. Deliverables
 
-- **Report**, about 20–30 pages: title, names and matricola, contribution declaration, then the sections in the order required by the guidelines. Indicative page budget: Introduction 2, Related Work 4, Design 3, Solution 4, Implementation 4, Results 5, Experimental evaluation 3, Conclusions 1.
-- **Video**, 3 minutes, following the storyboard in §6.1, with a link in the report.
-- **ZIP with code:** `exchange/simulation`, `exchange/hrai_social`, launch instructions, configuration files for the two users.
+- **Report**, about 20–30 pages. The title page has names, matricola and the contribution statement (slide 3). The sections follow the order of slide 4. Indicative pages: Introduction 2, Related work 4, Design 3, Solution 4, Implementation 4, Results 5, Experimental evaluation 3, Conclusions 1.
+- **Video**, 3 minutes, following §6.1, linked in the report.
+- **ZIP with code:** `exchange/simulation` and `exchange/hrai_social`, the map, the launch instructions, and the two user profiles.
 
 ---
 
-## 11. Contributions
-
-| Student | Main contributions |
-|---|---|
-| Student A | House world and moving person, robot primitives (navigation, manipulation, gaze), preview module, integration, video |
-| Student B | Representations and memory, user models, rule layer, reasoning and dialogue, coaching, validation scripts, evaluation design |
-| Both | Introduction, Related Work, Results, Conclusions, scenario design |
-
-Alternative statement for the report: "All students contributed equally to the project."
-
----
-
-## 12. Risks and mitigations
+## 11. Risks and mitigations
 
 | Risk | Likelihood | Mitigation |
 |---|---|---|
-| Gazebo grasping is unstable | Medium | Attachment on gripper close, or teleport fallback (§9) |
-| Simulation too slow on a laptop (e.g. macOS or no GPU) | Medium | `start_tiago_cpu.sh`, a Linux machine for the simulation, the mock backend for social-layer development |
+| Grasping in Gazebo is unstable | Medium | Attachment when the gripper closes, or teleport fallback |
+| Simulation too slow on a laptop | Medium | `start_tiago_cpu.sh`, a Linux machine for simulation, mock backend for the social layer, recording in parts |
+| The door is too narrow for Nav2 | Low–Medium | Door width is a parameter of the world generator; reduce the inflation radius if needed |
+| The walking person blocks the door and Nav2 gives up | Medium | The person walks in the living room, not in the door; slower speed or pause during the demo |
 | The LLM calls the wrong tool | Low–Medium | Fixed tool schema, rule layer on every call, template fallback |
-| Gazebo actors are invisible to the laser | High if actors are used | Move a model with `set_entity_state` instead |
-| Scope creep | Medium | Optional items (interaction 6, Whisper/TTS, real robot) only after the MVP |
+| Scope creep | Medium | Interactions 4b and 6, Whisper and the real robot only after the MVP |

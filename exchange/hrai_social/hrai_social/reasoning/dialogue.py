@@ -1,0 +1,417 @@
+"""Dialogue manager: from what a person says to what the robot does.
+
+    hear(utterance, speaker, pointing=None) -> Reply
+
+One conversation state at a time, checked in this order:
+    STOP from anyone            -> stop everything
+    preview waiting for consent -> PreviewManager.respond, then continue the task
+    clarification question      -> "which one?" answered by words or a gesture
+    yes/no question             -> offer to call someone, confirm a family rule, run a routine
+    otherwise                   -> parse a new request
+
+A request becomes a queue of actions run one by one; manipulation goes through the
+preview manager (rule layer, gating, consent), the rest is executed directly.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import Enum
+
+from hrai_social.knowledge import Decision, RuleLayer, Verdict
+from hrai_social.memory import Memory, TrustEvent
+from hrai_social.models import Action, ActionType, Interaction, Outcome, User, Verbosity
+from hrai_social.perception import SpeakerEstimate, conservative_profile
+from hrai_social.preview import GatingPolicy, Phase, PreviewManager
+from hrai_social.preview.narration import is_uncertain, refusal
+from hrai_social.reasoning.intents import Intent, IntentKind, parse
+from hrai_social.reasoning.resolver import narrow, resolve
+from hrai_social.robot_api import PlanningError, RobotAPI
+
+
+class State(str, Enum):
+    IDLE = "idle"
+    WAIT_CONSENT = "wait_consent"
+    CLARIFY = "clarify"
+    YES_NO = "yes_no"
+
+
+@dataclass
+class Reply:
+    said: list[str] = field(default_factory=list)
+    state: State = State.IDLE
+    events: list[str] = field(default_factory=list)  # inner state, for the tablet and the report
+
+
+@dataclass
+class _Question:
+    kind: str                 # clarify | call | confirm_rule | confirm_routine
+    user: User
+    utterance: str
+    options: tuple[str, ...] = ()
+    recipient: str | None = None
+    payload: object = None
+    attempts: int = 0
+
+
+_SOURCE_PHRASE = {"ownership": "Your {label}", "preference": "Your {label}, as usual",
+                  "habit": "The {label}, as usual", "pointing": "That one, the {label}"}
+
+
+class DialogueManager:
+    def __init__(self, robot: RobotAPI, memory: Memory, rules: RuleLayer,
+                 policy: GatingPolicy = GatingPolicy.ADAPTIVE):
+        self.robot = robot
+        self.memory = memory
+        self.rules = rules
+        self.preview = PreviewManager(robot, memory, rules, policy)
+        self.queue: list[Action] = []
+        self.requester: User | None = None
+        self.utterance = ""
+        self.question: _Question | None = None
+        self.last_uncertain: tuple[str, SpeakerEstimate, str | None] | None = None
+
+    @property
+    def world(self):
+        return self.robot.world
+
+    # --- entry point -------------------------------------------------------------------
+
+    def hear(self, utterance: str, speaker: str | SpeakerEstimate,
+             pointing: str | None = None) -> Reply:
+        reply = Reply()
+        user, speaker_id, estimate = self._who(speaker, reply)
+        if speaker_id in self.world.people:
+            self.robot.look_at(speaker_id)
+        intent = parse(utterance, self._names(), self._procedure_in(utterance))
+        if self.preview.pending is None or intent.kind is IntentKind.STOP:
+            reply.events.append(f"intent: {intent.kind.value}")
+
+        if intent.kind is IntentKind.STOP:
+            return self._stop(utterance, speaker_id, reply)
+        if self.preview.pending is not None:
+            return self._consent(utterance, speaker_id, reply)
+        if (self.question is not None and self._may_answer(user)
+                and self._answer(intent, user, utterance, pointing, reply)):
+            return self._finish(reply)
+
+        if intent.kind is IntentKind.IDENTIFY:
+            return self._identify(intent, reply)
+        if user is None:
+            if estimate is not None and estimate.plausible:
+                self.last_uncertain = (utterance, estimate, pointing)
+            self._say(reply, refusal(self._deny_unknown(), None))
+            return self._finish(reply)
+        if is_uncertain(user) and estimate is not None:
+            self.last_uncertain = (utterance, estimate, pointing)
+        return self._request(intent, user, utterance, pointing, reply)
+
+    # --- requests -------------------------------------------------------------------------
+
+    def _request(self, intent: Intent, user: User, utterance: str, pointing: str | None,
+                 reply: Reply) -> Reply:
+        kind = intent.kind
+        if kind is IntentKind.BRING:
+            return self._bring(intent, user, utterance, pointing, reply)
+        if kind is IntentKind.RUN_PROCEDURE:
+            return self._routine(intent.procedure, user, utterance, reply)
+        if kind in (IntentKind.MORE_AUTONOMY, IntentKind.LESS_AUTONOMY):
+            return self._autonomy(kind, user, utterance, reply)
+        if kind is IntentKind.TEACH:
+            self._say(reply, "I can't learn new tasks yet.", user)
+            return self._finish(reply)
+        self._say(reply, "Sorry, I didn't understand. You can ask me to bring you something.", user)
+        return self._finish(reply)
+
+    def _bring(self, intent: Intent, user: User, utterance: str, pointing: str | None,
+               reply: Reply) -> Reply:
+        recipient = intent.recipient or (None if is_uncertain(user) else user.user_id)
+        if intent.obj is None:
+            self._say(reply, "What should I bring?", user)
+            return self._finish(reply)
+        res = resolve(intent.obj, user, self.world, self.memory, pointing)
+        reply.events.append(f"reference: {intent.obj.text!r} -> {res.obj or 'ambiguous'}"
+                            + (f" ({res.source})" if res.source else "")
+                            + (f" among {', '.join(res.candidates)}" if res.ambiguous else ""))
+        if res.ambiguous:
+            labels = " or the ".join(c.replace("_", " ") for c in res.candidates)
+            self._say(reply, f"Which one: the {labels}?", user)
+            self.question = _Question("clarify", user, utterance, res.candidates, recipient)
+            return self._finish(reply)
+        if res.obj is None:
+            self._say(reply, f"I can't see any {intent.obj.text} here.", user)
+            return self._finish(reply)
+        if is_uncertain(user):
+            pick = Action(ActionType.PICK, user.user_id, obj=res.obj)
+            verdict = self.rules.check(pick, self.world, user)
+            reply.events.append(f"rule layer (strictest profile): {verdict.decision.value}")
+            if verdict.decision is Decision.DENY:
+                self._say(reply, refusal(verdict, user))
+            else:
+                self._say(reply, "I'm not sure who is speaking. Who is asking?")
+            return self._finish(reply)
+        if res.source in _SOURCE_PHRASE and user.verbosity is not Verbosity.LOW:
+            self._say(reply, _SOURCE_PHRASE[res.source].format(label=res.obj.replace("_", " ")) + ".", user)
+        return self._start_bring(res.obj, recipient or user.user_id, user, utterance, reply)
+
+    def _start_bring(self, obj: str, recipient: str, user: User, utterance: str,
+                     reply: Reply) -> Reply:
+        handover = Action(ActionType.HANDOVER, user.user_id, obj=obj, recipient=recipient)
+        verdict = self.rules.check(handover, self.world, user)
+        reply.events.append(f"rule layer on handover: {verdict.decision.value}"
+                            + (f" ({'; '.join(verdict.reasons)})" if verdict.reasons else ""))
+        if verdict.decision is Decision.DENY:
+            self._say(reply, refusal(verdict, user), user)
+            self._log(user, utterance, handover, Outcome.REFUSED, ",".join(verdict.norms))
+            if "child_safety" in verdict.norms:
+                self._offer_call(user, obj, reply)
+            return self._finish(reply)
+        self.requester, self.utterance = user, utterance
+        self.queue = [Action(ActionType.PICK, user.user_id, obj=obj), handover]
+        return self._advance(reply)
+
+    def _routine(self, name: str, user: User, utterance: str, reply: Reply) -> Reply:
+        proc = self.memory.procedures.get(name)
+        if not proc.can_run(user.user_id):
+            self._say(reply, f"Sorry, {user.name}, I can't do {name.replace('_', ' ')} for you.", user)
+            return self._finish(reply)
+        verdict = self.rules.check(Action(ActionType.RUN_PROCEDURE, user.user_id, target=name),
+                                   self.world, user)
+        reply.events.append(f"rule layer on routine: {verdict.decision.value}")
+        if verdict.decision is Decision.DENY:
+            self._say(reply, refusal(verdict, user), user)
+            return self._finish(reply)
+        steps = len(proc.steps)
+        if verdict.decision is Decision.CONFIRM:
+            reason = verdict.reasons[0]
+            self._say(reply, f"{reason[0].upper()}{reason[1:]}. Do you want it anyway?", user)
+            self.question = _Question("confirm_routine", user, utterance, payload=name)
+        elif user.trust_level.value != "high":
+            self._say(reply, f"I'll do {name.replace('_', ' ')}, {steps} steps, as {proc.author} "
+                             "taught me. Shall I go ahead?", user)
+            self.question = _Question("confirm_routine", user, utterance, payload=name)
+        else:
+            return self._run_routine(name, user, utterance, reply)
+        return self._finish(reply)
+
+    def _run_routine(self, name: str, user: User, utterance: str, reply: Reply) -> Reply:
+        proc = self.memory.procedures.get(name)
+        self.requester, self.utterance = user, utterance
+        self.queue = [s.as_action(user.user_id) for s in proc.steps]
+        # The person approved the routine as a whole: steps are narrated, not asked one by one.
+        self.preview.policy = GatingPolicy.NEVER
+        reply.events.append(f"routine {name}: {len(self.queue)} steps")
+        return self._advance(reply)
+
+    def _autonomy(self, kind: IntentKind, user: User, utterance: str, reply: Reply) -> Reply:
+        if self.memory.profiles.get(user.user_id) is None:
+            self._say(reply, "I'd like to know who you are first.", user)
+            return self._finish(reply)
+        more = kind is IntentKind.MORE_AUTONOMY
+        trust = self.memory.profiles.record(
+            user.user_id, TrustEvent.MORE_AUTONOMY if more else TrustEvent.LESS_AUTONOMY, utterance)
+        reply.events.append(f"trust {trust:.2f} ({user.trust_level.value})")
+        self._say(reply, "All right, I'll ask you less often." if more
+                  else "All right, I'll always show you first.", user)
+        return self._finish(reply)
+
+    def _identify(self, intent: Intent, reply: Reply) -> Reply:
+        if self.last_uncertain is None:
+            self._say(reply, f"Hello, {self.memory.profiles.get(intent.person).name}!")
+            return self._finish(reply)
+        utterance, estimate, pointing = self.last_uncertain
+        self.last_uncertain = None
+        self.question = None
+        if intent.person not in estimate.plausible:
+            self._say(reply, "That doesn't match what I heard, so I'd rather not.")
+            return self._finish(reply)
+        user = self.memory.profiles.get(intent.person)
+        reply.events.append(f"speaker confirmed: {intent.person}")
+        self._say(reply, f"Thank you, {user.name}.", user)
+        parsed = parse(utterance, self._names(), self._procedure_in(utterance))
+        return self._request(parsed, user, utterance, pointing, reply)
+
+    # --- conversation state ---------------------------------------------------------------
+
+    def _may_answer(self, user: User | None) -> bool:
+        asked = self.question.user
+        return is_uncertain(asked) or (user is not None and user.user_id == asked.user_id)
+
+    def _answer(self, intent: Intent, user: User | None, utterance: str, pointing: str | None,
+                reply: Reply) -> bool:
+        """Handle the answer to the open question; False = it was a new request instead."""
+        q = self.question
+        if q.kind == "clarify":
+            choice = narrow(intent.obj, q.options, self.world, pointing)
+            if choice is None:
+                if intent.kind in (IntentKind.BRING, IntentKind.RUN_PROCEDURE, IntentKind.IDENTIFY):
+                    self.question = None
+                    return False
+                q.attempts += 1
+                if q.attempts >= 2:
+                    self.question = None
+                    self._say(reply, "Sorry, I still don't know which one. Could you show me?", q.user)
+                    return True
+                labels = " or the ".join(o.replace("_", " ") for o in q.options)
+                self._say(reply, f"Sorry, which one: the {labels}?", q.user)
+                return True
+            self.question = None
+            reply.events.append(f"clarified: {choice}")
+            self._start_bring(choice, q.recipient or q.user.user_id, q.user, q.utterance, reply)
+            return True
+
+        if intent.kind not in (IntentKind.YES, IntentKind.NO):
+            self.question = None
+            return False
+        self.question = None
+        yes = intent.kind is IntentKind.YES
+        if q.kind == "call":
+            if yes:
+                self.robot.notify(q.recipient, str(q.payload))
+                adult = self.memory.profiles.get(q.recipient)
+                self._say(reply, f"I've told {adult.name}.", q.user)
+                reply.events.append(f"notify {q.recipient}: {q.payload}")
+            else:
+                self._say(reply, "OK.", q.user)
+        elif q.kind == "confirm_routine":
+            if yes:
+                self._run_routine(str(q.payload), q.user, q.utterance, reply)
+            else:
+                self._say(reply, "All right, later then.", q.user)
+        return True
+
+    def _consent(self, utterance: str, speaker_id: str, reply: Reply) -> Reply:
+        turn = self.preview.respond(utterance, speaker_id)
+        reply.said.extend(turn.said)
+        reply.events.extend(f"learned {x}" for x in turn.learned)
+        if turn.trust is not None:
+            reply.events.append(f"trust {turn.trust:.2f}")
+        reply.events.append(f"preview: {turn.phase.value}")
+        if turn.phase is Phase.DONE:
+            return self._advance(reply)
+        if turn.phase is not Phase.WAIT_CONSENT:
+            self._end_task()
+        return self._finish(reply)
+
+    def _stop(self, utterance: str, speaker_id: str, reply: Reply) -> Reply:
+        if self.preview.pending is not None:
+            turn = self.preview.respond(utterance, speaker_id)
+            reply.said.extend(turn.said)
+        elif self.queue or self.question:
+            self._say(reply, "OK, I stop.")
+        self.question = None
+        self._end_task()
+        return self._finish(reply)
+
+    # --- task execution --------------------------------------------------------------------
+
+    def _advance(self, reply: Reply) -> Reply:
+        while self.queue:
+            action = self.queue.pop(0)
+            user = self.requester
+            if action.type in (ActionType.PICK, ActionType.PLACE):
+                turn = self.preview.request(action, self.utterance, user)
+                reply.said.extend(turn.said)
+                if turn.gate is not None:
+                    reply.events.append(f"gate: {turn.gate.mode.value}"
+                                        + (f" ({'; '.join(turn.gate.reasons)})" if turn.gate.reasons else ""))
+                if turn.phase is Phase.WAIT_CONSENT:
+                    return self._finish(reply)
+                if turn.phase is not Phase.DONE:
+                    self._end_task()
+                    return self._finish(reply)
+            elif action.type is ActionType.NAVIGATE:
+                self._go_to(action.target, user, reply)
+            elif action.type is ActionType.HANDOVER:
+                self._go_to(action.recipient, user, reply)
+                if not self._handover(action, user, reply):
+                    return self._finish(reply)
+            elif action.type is ActionType.SAY:
+                self._say(reply, action.text or "", user)
+        self._end_task()
+        return self._finish(reply)
+
+    def _go_to(self, target: str, user: User, reply: Reply) -> None:
+        if target in self.world.people:
+            if self.world.place_of(target) == self.world.robot_place:
+                return
+            who = "you" if target == user.user_id else self.memory.profiles.get(target).name
+            self._say(reply, f"I'm bringing it to {who}.", user)
+        elif target == self.world.robot_place:
+            return
+        self.robot.navigate_to(target)
+
+    def _handover(self, action: Action, user: User, reply: Reply) -> bool:
+        try:
+            result = self.robot.handover(action.recipient)
+        except PlanningError as err:
+            result = None
+            reply.events.append(f"handover error: {err}")
+        if result is None or not result.success:
+            self._say(reply, f"I couldn't hand over the {action.obj.replace('_', ' ')}. "
+                             "Could you take it from my hand?", user)
+            self._log(user, self.utterance, action, Outcome.FAILURE, None)
+            self._end_task()
+            return False
+        recipient = self.memory.profiles.get(action.recipient)
+        text = "Here you are." if action.recipient == user.user_id else f"Here you are, {recipient.name}."
+        self._say(reply, text, user)
+        self._log(user, self.utterance, action, Outcome.SUCCESS, None)
+        return True
+
+    def _end_task(self) -> None:
+        self.queue = []
+        self.preview.policy = GatingPolicy.ADAPTIVE
+        if self.preview.pending is None:
+            self.requester = None
+
+    # --- helpers --------------------------------------------------------------------------
+
+    def _offer_call(self, user: User, obj: str, reply: Reply) -> None:
+        if not user.is_child:
+            return
+        adults = [u for u in self.memory.profiles.users.values() if not u.is_child]
+        if not adults:
+            return
+        adult = adults[0]
+        self._say(reply, f"Shall I ask {adult.name.split()[0]}?", user)
+        self.question = _Question("call", user, "", recipient=adult.user_id,
+                                  payload=f"{user.name} asked for the {obj.replace('_', ' ')}.")
+
+    def _who(self, speaker: str | SpeakerEstimate, reply: Reply):
+        if isinstance(speaker, SpeakerEstimate):
+            reply.events.append(f"speaker: {speaker.user_id or 'uncertain'} "
+                                f"({speaker.confidence:.2f}; plausible {', '.join(speaker.plausible) or '-'})")
+            user = conservative_profile(speaker, self.memory.profiles.users)
+            return user, speaker.user_id or "unknown", speaker
+        user = self.memory.profiles.get(speaker)
+        reply.events.append(f"speaker: {speaker}")
+        return user, speaker, None
+
+    def _deny_unknown(self) -> Verdict:
+        return Verdict(Decision.DENY, ("unknown person",), ("unknown_user",))
+
+    def _names(self) -> dict[str, str]:
+        return {uid: u.name for uid, u in self.memory.profiles.users.items()}
+
+    def _procedure_in(self, utterance: str) -> str | None:
+        proc = self.memory.procedures.match(utterance)
+        return proc.name if proc else None
+
+    def _say(self, reply: Reply, text: str, user: User | None = None) -> None:
+        reply.said.append(text)
+        to = user.user_id if user is not None and user.user_id in self.world.people else None
+        self.robot.say(text, to=to)
+
+    def _log(self, user: User, utterance: str, action: Action, outcome: Outcome,
+             feedback: str | None) -> None:
+        self.memory.episodes.add(Interaction(user.user_id, utterance, action=action,
+                                             outcome=outcome, feedback=feedback))
+
+    def _finish(self, reply: Reply) -> Reply:
+        if self.preview.pending is not None:
+            reply.state = State.WAIT_CONSENT
+        elif self.question is not None:
+            reply.state = State.CLARIFY if self.question.kind == "clarify" else State.YES_NO
+        else:
+            reply.state = State.IDLE
+        return reply

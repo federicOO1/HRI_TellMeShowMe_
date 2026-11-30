@@ -116,3 +116,14 @@ def test_say_and_look_at(robot):
     assert robot.gaze == "blue_mug"
     with pytest.raises(UnknownEntityError):
         robot.look_at("ghost")
+
+
+def test_notify_records_message(robot):
+    result = robot.notify("nonna", "Luca asked for the knife")
+    assert result.success
+    assert robot.notifications == [("nonna", "Luca asked for the knife")]
+
+
+def test_notify_unknown_person(robot):
+    with pytest.raises(UnknownEntityError):
+        robot.notify("stranger", "hi")

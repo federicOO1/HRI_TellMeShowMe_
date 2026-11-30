@@ -3,8 +3,10 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import time
 from enum import Enum
 
+from hrai_social.knowledge.objects import properties_of
 from hrai_social.models import MANIPULATION_ACTIONS, Action, ActionType, User, WorldState
 
 
@@ -39,18 +41,48 @@ class Norm(ABC):
         return Verdict(decision, (reason,), (self.norm_id,))
 
 
+CHILD_FORBIDDEN_PROPERTIES = frozenset({"sharp", "medicine"})
+
+
+def _involved_users(action: Action, requester: User, users: Mapping[str, User]) -> list[User]:
+    involved = [requester]
+    if action.recipient in users and action.recipient != requester.user_id:
+        involved.append(users[action.recipient])
+    return involved
+
+
+class ChildSafetyNorm(Norm):
+    """General norm, valid in any home: no sharp objects or medicine to children."""
+
+    norm_id = "child_safety"
+
+    def evaluate(self, action, requester, users, world):
+        if action.type not in MANIPULATION_ACTIONS or action.obj is None:
+            return None
+        obj = world.obj(action.obj)
+        for user in _involved_users(action, requester, users):
+            forbidden = properties_of(obj) & CHILD_FORBIDDEN_PROPERTIES
+            if user.is_child and forbidden:
+                prop = sorted(forbidden)[0]
+                return self._verdict(
+                    Decision.DENY,
+                    f"{user.name} is a child and children may not have {prop} objects "
+                    f"like the {obj.label}",
+                )
+        return None
+
+
 class ForbiddenObjectNorm(Norm):
+    """Task-specific restrictions stored in each person's profile."""
+
     norm_id = "forbidden_object"
 
     def evaluate(self, action, requester, users, world):
         if action.type not in MANIPULATION_ACTIONS or action.obj is None:
             return None
         obj = world.obj(action.obj)
-        involved = [requester]
-        if action.recipient in users and action.recipient != requester.user_id:
-            involved.append(users[action.recipient])
-        for user in involved:
-            forbidden = obj.properties & user.forbidden_properties
+        for user in _involved_users(action, requester, users):
+            forbidden = properties_of(obj) & user.forbidden_properties
             if forbidden:
                 prop = sorted(forbidden)[0]
                 return self._verdict(
@@ -87,7 +119,29 @@ class ProtectedRoutineNorm(Norm):
         )
 
 
+class RoutineTimeNorm(Norm):
+    """Family rule: some routines only from a given time of day (e.g. tea after 16:00)."""
+
+    norm_id = "routine_time"
+
+    def __init__(self, earliest: Mapping[str, time]):
+        self.earliest = dict(earliest)
+
+    def evaluate(self, action, requester, users, world):
+        if action.type is not ActionType.RUN_PROCEDURE or action.target not in self.earliest:
+            return None
+        start = self.earliest[action.target]
+        if world.clock >= start:
+            return None
+        name = action.target.replace("_", " ")
+        return self._verdict(
+            Decision.CONFIRM,
+            f"{name} is usually not before {start.strftime('%H:%M')}",
+        )
+
+
 DEFAULT_NORMS: tuple[Norm, ...] = (
+    ChildSafetyNorm(),
     ForbiddenObjectNorm(),
     PersonalObjectNorm(),
     ProtectedRoutineNorm(),

@@ -46,6 +46,10 @@ setup(
     description="Tiago world",
     license="Apache-2.0",
     tests_require=[],
-    entry_points={},
+    entry_points={
+        "console_scripts": [
+            "person_walker = simulation.person_walker:main",
+        ],
+    },
     zip_safe=True,
 )

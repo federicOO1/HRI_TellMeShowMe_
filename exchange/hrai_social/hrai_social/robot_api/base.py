@@ -24,6 +24,10 @@ class RobotAPI(ABC):
     def plan_place(self, obj: str, target: str) -> Plan: ...
 
     @abstractmethod
+    def display_preview(self, plan: Plan) -> None:
+        """Show the planned motion to the user (RViz trajectory on the real system)."""
+
+    @abstractmethod
     def execute(self, plan: Plan) -> ActionResult: ...
 
     @abstractmethod
@@ -34,3 +38,7 @@ class RobotAPI(ABC):
 
     @abstractmethod
     def say(self, text: str, to: str | None = None) -> None: ...
+
+    @abstractmethod
+    def notify(self, person: str, message: str) -> ActionResult:
+        """Reach a person who is not in front of the robot (call, message, go and tell)."""

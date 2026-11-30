@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import dataclass, field
+from datetime import time
 from enum import Enum
 
 GRIPPER = "robot_gripper"
@@ -21,6 +22,9 @@ class GraspType(str, Enum):
 class Place:
     name: str
     room: str
+    # Where the robot stands to act on this place: (x, y, yaw) in the map frame.
+    # The map is built with the robot spawned at the world origin, so map = world frame.
+    pose: tuple[float, float, float] | None = None
 
 
 @dataclass
@@ -30,6 +34,7 @@ class WorldObject:
     location: str
     owner: str | None = None
     properties: set[str] = field(default_factory=set)
+    state: set[str] = field(default_factory=set)
     grasps: tuple[GraspType, ...] = (GraspType.SIDE,)
     is_container: bool = False
 
@@ -45,6 +50,7 @@ class WorldState:
     people: dict[str, str]
     robot_place: str
     holding: str | None = None
+    clock: time = time(10, 0)
 
     def obj(self, name: str) -> WorldObject:
         try:
