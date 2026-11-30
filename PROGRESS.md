@@ -30,9 +30,9 @@ ros2 run simulation person_walker
 | 4+ | Perception: speaker identification, social signals | Done | `hrai_social/perception/` |
 | 5 | Memory (SQLite): profiles and trust log, episodes, procedures | Done | `hrai_social/memory/` |
 | 6 | Preview: gating, narration, consent, re-plan | Done | `hrai_social/preview/` |
-| — | Furnished world, walking person, static world checks | Done, not yet opened in Gazebo | `exchange/simulation/` |
+| — | Furnished world, walking person, static world checks | Done; loaded in Gazebo Classic (see below) | `exchange/simulation/` |
 | 7 | Dialogue manager: requests, reference resolution (words, pointing, ownership, preference, habit), clarification, refusal with offer to call, uncertain speaker, autonomy statements, routines | Done | `hrai_social/reasoning/` |
-| 8 | Coaching: teaching and recalling procedures | To do | `hrai_social/coaching/` |
+| 8 | Coaching: teaching a routine step by step, recall, permissions | Done | `hrai_social/coaching/` |
 | 9 | Tablet CLI and JSON snapshots | To do | |
 | 10 | Validation scripts (report §6.3) | To do | |
 | 11 | ROS backend (`RosRobot`, Nav2, MoveIt) and ROS node | To do | `hrai_social/robot_api/`, `hrai_social/ros/` |
@@ -90,7 +90,26 @@ ros2 run simulation person_walker
   - A child denied for safety is offered "Shall I ask Nonna?", which notifies her.
   - With an uncertain speaker, the robot refuses with the strictest profile or asks "who is asking?". After "it's me, Nonna", it re-runs the request if the claim is plausible.
   - Routines: family-rule confirmation (tea before 16:00), one consent for the whole routine, then steps narrated.
-- **Demo.** `python -m hrai_social.demo` runs interactions 1, 2, 3 and 5 from natural sentences, a trust/gating table and the memory snapshot, on the mock robot.
+- **Coaching.**
+  - "Let me teach you Nonna's tea" or "Ti insegno il tè della nonna" open a lesson. Both give the routine `nonna_tea`, owned by Nonna, taught by the speaker, recalled by "the usual tea" or "il solito tè".
+  - Each instruction is understood, executed at once (with preview according to trust) and **recorded only if it succeeded**. Examples: "put the mug on the tray", "now the teapot", "bring the tray to Nonna", "go to the counter".
+  - "That's it" / "fatto" saves the routine and the robot summarises it. "Forget it" / "lascia stare" discards it.
+  - While Luca teaches Nonna's routine, "the mug" is resolved with Nonna's preferences, and the steps are done on her behalf, so the personal-object norm is satisfied. Safety norms still apply to Luca.
+  - Changing an existing routine goes through the rule layer: Luca may not change Nonna's routines.
+- **Demo.** `python -m hrai_social.demo` runs interactions 1, 2, 3, 4 (coaching, family rule, recall) and 5 from natural sentences, a trust/gating table and the memory snapshot, on the mock robot.
+
+## Runtime check in Gazebo (30 November 2026)
+
+`home.world` was loaded in Gazebo Classic 11 with ROS 2 Humble, in an amd64 container emulated on the Mac. The TIAGo image could not be built there.
+
+| Check | Result |
+|---|---|
+| World loads, `gazebo_ros_state` plugin | OK, no SDF errors |
+| Models present at their SDF poses | 22 / 22 |
+| 10 s of physics (real-time factor about 1) | All 8 objects stay on table and counter, 0.0 cm drift |
+| `person_walker` | Moves `walking_person` along x = 1 m (y from −2.20 to 0.08 in the test) |
+
+Not checked yet, because it needs the TIAGo image on a Linux amd64 machine: robot spawn, laser seeing the person, SLAM map, Nav2 through the door, MoveIt reach.
 
 ## Decisions taken (and why)
 
@@ -104,6 +123,8 @@ ros2 run simulation person_walker
 | Approval weighs more than rejection in the trust update | A rejection caught by the preview, then an approved re-plan, is a success of the preview |
 | The person can point at an object ("that cup" + gesture) | "Show me" works both ways: the robot shows its plan, the person shows what they mean. It adds a modality (slide 12) |
 | A known routine is approved once, then narrated step by step | Asking eight times for one tea would be the opposite of a socially intelligent robot |
+| Steps of a lesson are recorded only after they succeed | A stored routine is always one the robot has actually performed |
+| Teaching someone else's routine = acting on their behalf | Luca can teach Nonna's tea with Nonna's mug, without the robot asking whose mug it is; safety rules still apply to Luca |
 | Two rooms only, every object with a purpose | Short video, reliable simulation, every object triggers a norm, risk or interaction |
 | A moving model instead of a Gazebo actor | Actors are invisible to the laser, so Nav2 would not avoid them |
 

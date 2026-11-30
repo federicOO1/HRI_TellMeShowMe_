@@ -394,10 +394,11 @@ ROS 2 Humble, Nav2 (`nav2_simple_commander`), MoveIt 2 (Python API), Gazebo Clas
 | Scripted demo of interactions 2, 3, 5 with inner state (`python -m hrai_social.demo`) | Done |
 | Static checks of `home.world` (sync with generator, symbols, support surfaces, overlaps, door, approach poses, reach, handover distance) | Done |
 | Memory: SQLite profiles with logged trust updates, episodes with "usual object" recall, taught procedures, seeded history, JSON snapshot | Done (123 tests passing in total) |
-| `home.world`, `person_walker` | Written, to be checked in Gazebo |
+| `home.world`, `person_walker` | Loaded in Gazebo Classic: 22/22 models, objects stable, walker moves. TIAGo, Nav2 and MoveIt still to check |
 | Map of `home.world`, `nav.launch.py` update | To do |
 | Dialogue manager: template intents (EN/IT), reference resolution with pointing and memory, clarification, refusal with offer to call, uncertain speaker, routines | Done (166 tests passing in total) |
-| Coaching, tablet CLI | To do (in this order) |
+| Coaching: lessons in EN/IT, steps recorded only if executed, routine owner vs. author, recall, permissions | Done (196 tests passing in total) |
+| Tablet CLI | To do |
 | `RosRobot`, ROS node, grasp attachment | To do |
 | Video, report | To do |
 

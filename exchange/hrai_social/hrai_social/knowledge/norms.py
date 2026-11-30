@@ -124,8 +124,9 @@ class RoutineTimeNorm(Norm):
 
     norm_id = "routine_time"
 
-    def __init__(self, earliest: Mapping[str, time]):
+    def __init__(self, earliest: Mapping[str, time], labels: Mapping[str, str] | None = None):
         self.earliest = dict(earliest)
+        self.labels = dict(labels or {})
 
     def evaluate(self, action, requester, users, world):
         if action.type is not ActionType.RUN_PROCEDURE or action.target not in self.earliest:
@@ -133,7 +134,7 @@ class RoutineTimeNorm(Norm):
         start = self.earliest[action.target]
         if world.clock >= start:
             return None
-        name = action.target.replace("_", " ")
+        name = self.labels.get(action.target, action.target.replace("_", " "))
         return self._verdict(
             Decision.CONFIRM,
             f"{name} is usually not before {start.strftime('%H:%M')}",

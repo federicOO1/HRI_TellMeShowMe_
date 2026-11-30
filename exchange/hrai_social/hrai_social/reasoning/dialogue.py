@@ -17,6 +17,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import Enum
 
+from hrai_social import coaching
+from hrai_social.coaching import CoachingSession, InstrKind
 from hrai_social.knowledge import Decision, RuleLayer, Verdict
 from hrai_social.memory import Memory, TrustEvent
 from hrai_social.models import Action, ActionType, Interaction, Outcome, User, Verbosity
@@ -69,6 +71,8 @@ class DialogueManager:
         self.utterance = ""
         self.question: _Question | None = None
         self.last_uncertain: tuple[str, SpeakerEstimate, str | None] | None = None
+        self.coaching: CoachingSession | None = None
+        self.coaching_step: list[Action] | None = None
 
     @property
     def world(self):
@@ -103,6 +107,8 @@ class DialogueManager:
             return self._finish(reply)
         if is_uncertain(user) and estimate is not None:
             self.last_uncertain = (utterance, estimate, pointing)
+        if self.coaching is not None and user.user_id == self.coaching.author:
+            return self._coach(utterance, user, reply)
         return self._request(intent, user, utterance, pointing, reply)
 
     # --- requests -------------------------------------------------------------------------
@@ -117,8 +123,7 @@ class DialogueManager:
         if kind in (IntentKind.MORE_AUTONOMY, IntentKind.LESS_AUTONOMY):
             return self._autonomy(kind, user, utterance, reply)
         if kind is IntentKind.TEACH:
-            self._say(reply, "I can't learn new tasks yet.", user)
-            return self._finish(reply)
+            return self._start_coaching(utterance, user, reply)
         self._say(reply, "Sorry, I didn't understand. You can ask me to bring you something.", user)
         return self._finish(reply)
 
@@ -186,8 +191,10 @@ class DialogueManager:
             self._say(reply, f"{reason[0].upper()}{reason[1:]}. Do you want it anyway?", user)
             self.question = _Question("confirm_routine", user, utterance, payload=name)
         elif user.trust_level.value != "high":
-            self._say(reply, f"I'll do {name.replace('_', ' ')}, {steps} steps, as {proc.author} "
-                             "taught me. Shall I go ahead?", user)
+            author = self.memory.profiles.get(proc.author)
+            taught = f", as {author.name.split()[0]} taught me" if author else ""
+            self._say(reply, f"I'll do {coaching.display_name(proc)}, {steps} steps{taught}. "
+                             "Shall I go ahead?", user)
             self.question = _Question("confirm_routine", user, utterance, payload=name)
         else:
             return self._run_routine(name, user, utterance, reply)
@@ -229,6 +236,93 @@ class DialogueManager:
         self._say(reply, f"Thank you, {user.name}.", user)
         parsed = parse(utterance, self._names(), self._procedure_in(utterance))
         return self._request(parsed, user, utterance, pointing, reply)
+
+    # --- coaching (step 8) ----------------------------------------------------------------
+
+    def _start_coaching(self, utterance: str, user: User, reply: Reply) -> Reply:
+        if self.memory.profiles.get(user.user_id) is None:
+            self._say(reply, "I'd like to know who you are before learning from you.")
+            return self._finish(reply)
+        users = self.memory.profiles.users
+        name, owner, aliases = coaching.routine_name(utterance, user, users)
+        existing = self.memory.procedures.get(name)
+        if existing is not None:
+            verdict = self.rules.check(Action(ActionType.MODIFY_PROCEDURE, user.user_id, target=name,
+                                              owner=existing.owner), self.world, user)
+            reply.events.append(f"rule layer on changing {name}: {verdict.decision.value}")
+            if verdict.decision is Decision.DENY:
+                self._say(reply, refusal(verdict, user), user)
+                return self._finish(reply)
+        self.coaching = CoachingSession(name, owner, user.user_id, aliases,
+                                        replacing=existing is not None)
+        reply.events.append(f"coaching: {name} (owner {owner}, author {user.user_id})")
+        label = aliases[0] if aliases else name.replace("_", " ")
+        start = f"I already know {label}; I'll replace it. " if existing else ""
+        self._say(reply, f"{start}Sure, teach me {label}! Tell me one step at a time, "
+                         "and say 'done' at the end.", user)
+        return self._finish(reply)
+
+    def _coach(self, utterance: str, user: User, reply: Reply) -> Reply:
+        session = self.coaching
+        instr = coaching.parse_instruction(utterance, self._names())
+        reply.events.append(f"instruction: {instr.kind.value}")
+        if instr.kind is InstrKind.ABORT:
+            self.coaching = None
+            self._say(reply, "All right, I'll forget it.", user)
+            return self._finish(reply)
+        if instr.kind is InstrKind.FINISH:
+            return self._finish_coaching(user, reply)
+        if instr.kind is InstrKind.UNKNOWN:
+            self._say(reply, "Sorry, I didn't get that step. You can say things like "
+                             "'put the mug on the tray' or 'bring the tray to Nonna'.", user)
+            return self._finish(reply)
+        actions = coaching.to_actions(instr, session, self.world, self.memory, user)
+        if isinstance(actions, str):
+            self._say(reply, actions, user)
+            return self._finish(reply)
+        session.last = instr if instr.kind is not InstrKind.AGAIN else (
+            session.last.__class__(session.last.kind, obj=instr.obj, target_obj=session.last.target_obj,
+                                   target_place=session.last.target_place,
+                                   recipient=session.last.recipient, text=utterance))
+        self.coaching_step = list(actions)
+        self.requester, self.utterance = user, utterance
+        self.queue = list(actions)
+        return self._advance(reply)
+
+    def _record_step(self, reply: Reply | None, success: bool) -> None:
+        session, actions = self.coaching, self.coaching_step
+        self.coaching_step = None
+        user = self.memory.profiles.get(session.author)
+        if success:
+            session.steps.extend(coaching.as_steps(actions))
+            text = ("Got it." if user.verbosity is Verbosity.LOW
+                    else f"Got it, that's step {len(session.steps)}.")
+            if reply is not None:
+                reply.events.append(f"recorded {len(actions)} action(s), {len(session.steps)} in total")
+        else:
+            text = "I didn't record that step."
+        if reply is not None:
+            self._say(reply, text, user)
+
+    def _finish_coaching(self, user: User, reply: Reply) -> Reply:
+        session = self.coaching
+        if not session.steps:
+            self._say(reply, "You haven't shown me any step yet.", user)
+            return self._finish(reply)
+        self.coaching = None
+        proc = coaching.to_procedure(session)
+        self.memory.procedures.save(proc)
+        users = self.memory.profiles.users
+        label = coaching.display_name(session)
+        owner = users[session.owner].name.split()[0] if session.owner in users else session.owner
+        self._say(reply, f"Thank you! I've learned {label}: {coaching.summary(proc.steps, users)}. "
+                         f"I'll do it when {owner} asks for {coaching.recall_phrase(session)}.", user)
+        reply.events.append(f"procedure saved: {session.name}, {len(proc.steps)} steps, "
+                            f"aliases {session.aliases}")
+        self._log(user, f"taught {session.name}",
+                  Action(ActionType.MODIFY_PROCEDURE, user.user_id, target=session.name,
+                         owner=session.owner), Outcome.SUCCESS, f"{len(proc.steps)} steps")
+        return self._finish(reply)
 
     # --- conversation state ---------------------------------------------------------------
 
@@ -289,7 +383,7 @@ class DialogueManager:
         if turn.phase is Phase.DONE:
             return self._advance(reply)
         if turn.phase is not Phase.WAIT_CONSENT:
-            self._end_task()
+            self._end_task(reply)
         return self._finish(reply)
 
     def _stop(self, utterance: str, speaker_id: str, reply: Reply) -> Reply:
@@ -299,7 +393,7 @@ class DialogueManager:
         elif self.queue or self.question:
             self._say(reply, "OK, I stop.")
         self.question = None
-        self._end_task()
+        self._end_task(reply)
         return self._finish(reply)
 
     # --- task execution --------------------------------------------------------------------
@@ -317,7 +411,7 @@ class DialogueManager:
                 if turn.phase is Phase.WAIT_CONSENT:
                     return self._finish(reply)
                 if turn.phase is not Phase.DONE:
-                    self._end_task()
+                    self._end_task(reply)
                     return self._finish(reply)
             elif action.type is ActionType.NAVIGATE:
                 self._go_to(action.target, user, reply)
@@ -327,7 +421,7 @@ class DialogueManager:
                     return self._finish(reply)
             elif action.type is ActionType.SAY:
                 self._say(reply, action.text or "", user)
-        self._end_task()
+        self._end_task(reply, success=True)
         return self._finish(reply)
 
     def _go_to(self, target: str, user: User, reply: Reply) -> None:
@@ -350,7 +444,7 @@ class DialogueManager:
             self._say(reply, f"I couldn't hand over the {action.obj.replace('_', ' ')}. "
                              "Could you take it from my hand?", user)
             self._log(user, self.utterance, action, Outcome.FAILURE, None)
-            self._end_task()
+            self._end_task(reply)
             return False
         recipient = self.memory.profiles.get(action.recipient)
         text = "Here you are." if action.recipient == user.user_id else f"Here you are, {recipient.name}."
@@ -358,7 +452,9 @@ class DialogueManager:
         self._log(user, self.utterance, action, Outcome.SUCCESS, None)
         return True
 
-    def _end_task(self) -> None:
+    def _end_task(self, reply: Reply | None = None, success: bool = False) -> None:
+        if self.coaching_step is not None and self.coaching is not None:
+            self._record_step(reply, success)
         self.queue = []
         self.preview.policy = GatingPolicy.ADAPTIVE
         if self.preview.pending is None:

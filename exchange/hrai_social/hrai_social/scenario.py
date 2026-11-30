@@ -62,7 +62,7 @@ def build_users() -> dict[str, User]:
 
 def build_norms() -> tuple[Norm, ...]:
     """General norms plus this family's rules."""
-    return DEFAULT_NORMS + (RoutineTimeNorm({TEA_PROCEDURE: TEA_TIME}),)
+    return DEFAULT_NORMS + (RoutineTimeNorm({TEA_PROCEDURE: TEA_TIME}, {TEA_PROCEDURE: "Nonna's tea"}),)
 
 
 def build_world() -> WorldState:

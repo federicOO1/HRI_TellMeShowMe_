@@ -248,7 +248,7 @@ def test_routine_at_tea_time_asks_once_for_low_trust(dm, memory, robot):
     memory.procedures.save(tea())
     robot.world.clock = time(16, 30)
     reply = dm.hear("The usual tea", "nonna")
-    assert reply.state is State.YES_NO and "as luca taught me" in reply.said[0]
+    assert reply.state is State.YES_NO and "as Luca taught me" in reply.said[0]
     dm.hear("no", "nonna")
     assert robot.world.obj("tray").location == "kitchen_counter"
 

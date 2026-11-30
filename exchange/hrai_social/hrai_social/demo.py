@@ -1,7 +1,7 @@
 """Scripted run of the interactions on the mock robot, with the robot's inner state.
 
     python -m hrai_social.demo                # all scenes
-    python -m hrai_social.demo 1 5            # some scenes: 1, 2b, 3, 5, trust, memory
+    python -m hrai_social.demo 1 4            # some scenes: 1, 2b, 3, 4, 5, trust, memory
 
 Every line a person says goes through the whole social layer: speaker identification,
 the dialogue manager, reference resolution, the rule layer, the gating, the preview and
@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import sys
 from collections.abc import Callable
+from datetime import time
 
 from hrai_social.knowledge import RuleLayer
 from hrai_social.memory import Memory
@@ -56,7 +57,8 @@ class Demo:
         for line in reply.said:
             self.out(f"  [TIAGo]  {line}")
         for event in reply.events:
-            if not event.startswith(("speaker: nonna", "speaker: luca")):
+            if not event.startswith(("speaker: nonna", "speaker: luca", "gate: narrate",
+                                     "intent: unknown")):
                 self.out(f"           · {event}")
 
     def heard_from(self, voice: dict[str, float], place: str) -> SpeakerEstimate:
@@ -87,6 +89,28 @@ class Demo:
         self.title("Interaction 3 · same kind of request, trusting user (Luca, high trust)")
         self.new_world()
         self.hear(LUCA, "Give me the bowl")
+
+    def scene_4(self) -> None:
+        self.title("Interaction 4 · Luca teaches Nonna's tea step by step (verbal coaching)")
+        self.new_world()
+        for line in ("Let me teach you Nonna's tea", "Put the tray on the table",
+                     "Put the mug on the tray", "Now the teapot", "Bring the tray to Nonna",
+                     "That's it"):
+            self.hear(LUCA, line)
+        self.title("Interaction 4b · at 11:00 Nonna asks for it: a family rule")
+        self.new_world()
+        self.robot.world.clock = time(11, 0)
+        self.hear(NONNA, "Il solito tè, per favore")
+        self.hear(NONNA, "No, grazie")
+        self.title("Interaction 4, recall · at 16:30 the robot does what Luca taught")
+        self.new_world()
+        self.robot.world.clock = time(16, 30)
+        self.hear(NONNA, "The usual tea, please")
+        self.hear(NONNA, "Yes")
+        tray = [o.name for o in self.robot.world.contents_of("tray")]
+        self.note(f"the tray is now with {self.robot.world.obj('tray').location}, with {', '.join(tray)}")
+        self.note("Luca tries to teach it again")
+        self.hear(LUCA, "Ti insegno il tè della nonna")
 
     def scene_5(self) -> None:
         self.title("Interaction 5 · norms and refusal")
@@ -135,7 +159,7 @@ class Demo:
         usual = self.memory.episodes.usual_object(NONNA, "mug", self.robot.world)
         self.out(f"  her usual mug, from history: {usual}")
 
-    SCENES = {"1": "scene_1", "2b": "scene_2b", "3": "scene_3", "5": "scene_5",
+    SCENES = {"1": "scene_1", "2b": "scene_2b", "3": "scene_3", "4": "scene_4", "5": "scene_5",
               "trust": "scene_trust", "memory": "scene_memory"}
 
     def run(self, names: list[str] | None = None) -> None:

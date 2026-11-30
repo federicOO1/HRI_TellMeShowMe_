@@ -47,6 +47,8 @@ def _to_second_person(reason: str, user: User) -> str:
     for name in (user.name, user.name.split()[0]):
         if reason.startswith(f"{name} is "):
             return "you are " + reason[len(name) + 4:]
+        if reason.startswith(f"{name} "):
+            return "you " + reason[len(name) + 1:]
     return reason
 
 
