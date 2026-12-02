@@ -15,6 +15,7 @@ import math
 import rclpy
 from gazebo_msgs.msg import EntityState
 from gazebo_msgs.srv import SetEntityState
+from rclpy.executors import ExternalShutdownException
 from rclpy.node import Node
 
 
@@ -70,11 +71,11 @@ def main() -> None:
     node = PersonWalker()
     try:
         rclpy.spin(node)
-    except KeyboardInterrupt:
-        pass
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass  # Ctrl+C or SIGTERM: rclpy's signal handler has already shut the context down
     finally:
         node.destroy_node()
-        rclpy.shutdown()
+        rclpy.try_shutdown()
 
 
 if __name__ == "__main__":

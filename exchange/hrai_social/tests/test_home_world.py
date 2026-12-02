@@ -27,6 +27,7 @@ pytestmark = pytest.mark.skipif(not WORLD.exists(), reason="simulation package n
 TIAGO_RADIUS = 0.27      # base footprint radius, m
 ARM_REACH = 0.85         # horizontal distance base centre -> grasp point that MoveIt can plan
 HANDOVER_MIN, HANDOVER_MAX = 0.6, 1.1   # comfortable distance to a person (proxemics)
+GRIPPER_HALF_WIDTH = 0.05  # clearance the open gripper needs on each side of its reach line
 FURNITURE = ("kitchen_table", "kitchen_counter", "armchair")
 PEOPLE = ("nonna", "luca")
 
@@ -190,6 +191,22 @@ def test_objects_within_reach_and_in_front(models, scenario):
         bearing = math.atan2(math.sin(bearing), math.cos(bearing))
         assert dist <= ARM_REACH, f"{obj.name} too far ({dist:.2f} m) from {obj.location}"
         assert abs(bearing) <= math.radians(50), f"{obj.name} not in front of the robot"
+
+
+def test_nothing_blocks_the_reach_to_each_object(models, scenario):
+    """No other object stands on the straight line from the approach pose to the object
+    (the bowl used to sit right behind the red mug)."""
+    for obj in scenario.objects.values():
+        x, y, _ = scenario.places[obj.location].pose
+        ox, oy = _origin(models, obj.name)
+        others = [s for name, shapes in models.items()
+                  if name in scenario.objects and name != obj.name for s in shapes]
+        steps = max(1, int(math.hypot(ox - x, oy - y) / 0.005))
+        for i in range(steps + 1):
+            px, py = x + (ox - x) * i / steps, y + (oy - y) * i / steps
+            for s in others:
+                assert s.distance_to_point(px, py) >= GRIPPER_HALF_WIDTH, \
+                    f"{s.model} is in the way of {obj.name} from {obj.location}"
 
 
 def test_handover_distance_to_people(models, scenario):

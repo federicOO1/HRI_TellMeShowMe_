@@ -155,7 +155,8 @@ def objects():
             ("pot", "cylinder", (0.07, 0.14), white, (0, 0, 0.07)),
             ("handle", "box", (0.02, 0.015, 0.08), white, (-0.085, 0, 0.08)),
         ], mass=0.4),
-        object_model("bowl", (tx - 0.25, ty - 0.15, z),
+        # Bowl between the two mugs, one row back: nothing on its straight reach from the approach pose.
+        object_model("bowl", (tx - 0.25, ty, z),
                      [("bowl", "cylinder", (0.08, 0.05), (0.95, 0.8, 0.2), (0, 0, 0.025))]),
         object_model("knife", (tx - 0.35, ty - 0.33, z),
                      [("blade", "box", (0.2, 0.02, 0.01), (0.7, 0.7, 0.72), (0, 0, 0.005))], mass=0.05),

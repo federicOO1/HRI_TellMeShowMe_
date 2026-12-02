@@ -54,10 +54,11 @@ ros2 run simulation person_walker
   - the door fits the robot;
   - the approach poses are collision-free;
   - objects are within arm reach;
+  - no other object stands on the straight reach to each object;
   - the handover distance to each person is comfortable;
   - the walking person crosses the robot's path but not the door.
 
-  These checks found and fixed two problems: Luca was out of handover reach, and some objects were beyond arm reach.
+  These checks found and fixed three problems: Luca was out of handover reach, some objects were beyond arm reach, and the bowl stood right behind the red mug (moved between the two mugs).
 
 ### Social layer (`exchange/hrai_social`)
 
