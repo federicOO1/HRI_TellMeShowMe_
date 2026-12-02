@@ -116,6 +116,10 @@ def generate_launch_description():
 
     localization = OpaqueFunction(function=_localization, kwargs={'pkg_sim': pkg_sim, 'nav_params': nav_params})
 
+    # The lifecycle managers do not start their nodes themselves: scripts/start_nav2.sh asks them a few
+    # seconds later, because under load a lost service reply can block a manager forever.
+    start_nav2 = ExecuteProcess(cmd=['bash', os.path.join(pkg_sim, 'scripts', 'start_nav2.sh')], output='screen')
+
     lifecycle_manager = Node(
         package='nav2_lifecycle_manager',
         executable='lifecycle_manager',
@@ -123,7 +127,7 @@ def generate_launch_description():
         output='screen',
         parameters=[
             {'use_sim_time': True},
-            {'autostart': True},
+            {'autostart': False},
             {'node_names': ['map_server', 'amcl']},
         ],
     )
@@ -193,7 +197,7 @@ def generate_launch_description():
         output='screen',
         parameters=[
             {'use_sim_time': True},
-            {'autostart': True},
+            {'autostart': False},
             {'node_names': [
                 'controller_server',
                 'smoother_server',
@@ -219,6 +223,7 @@ def generate_launch_description():
             waypoint_follower,
             velocity_smoother,
             navigation_lifecycle_manager,
+            start_nav2,
         ],
     )
 

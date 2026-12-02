@@ -15,8 +15,10 @@ amcl:
     lambda_short: 0.1
     laser_likelihood_max_dist: 2.0
     laser_max_range: 100.0
-    laser_min_range: -1.0
-    laser_model_type: "likelihood_field"
+    laser_min_range: 0.16   # the outermost beams (beyond +-104 deg) hit the robot itself at 0.05-0.14 m
+    # Beam model: the likelihood field scores a beam ending inside a solid block of the map (counter, table top)
+    # as a perfect hit, so poses too close to the furniture are not penalised and AMCL drifted towards it.
+    laser_model_type: "beam"
     max_beams: 60
     max_particles: 2000
     min_particles: 500
@@ -125,7 +127,7 @@ controller_server:
 
     progress_checker:
       plugin: "nav2_controller::SimpleProgressChecker"
-      required_movement_radius: 0.5
+      required_movement_radius: 0.2
       movement_time_allowance: 10.0
     general_goal_checker:
       stateful: True
@@ -140,9 +142,12 @@ controller_server:
       max_vel_x: 0.26
       max_vel_y: 0.0
       max_vel_theta: 1.0
-      min_speed_xy: 0.0
+      # The simulated base does not move below about 0.02 m/s or 0.1 rad/s and follows slow commands only in
+      # part (0.04 m/s: ~20 %, 0.3 rad/s: ~50 %). Every trajectory must be at least this fast in translation
+      # or in rotation, otherwise the final adjustments near a goal are commands the base ignores.
+      min_speed_xy: 0.06
       max_speed_xy: 0.26
-      min_speed_theta: 0.0
+      min_speed_theta: 0.3
       acc_lim_x: 2.5
       acc_lim_y: 0.0
       acc_lim_theta: 3.2
