@@ -127,7 +127,9 @@ Fetch and carry; simple routines (tea); medication reminders; recognising and ad
 ### 3.4 What we actually use (limited time and resources)
 
 - **Simulated TIAGo** (one arm, parallel gripper, head camera, base laser) in **Gazebo Classic** with **ROS 2 Humble**, from the container in this repository.
-- **Nav2 + AMCL** on a map of `home.world` built with `slam_toolbox`, and **MoveIt 2** for the arm.
+- **Nav2 + AMCL** on a map generated from `home.world` (not built with SLAM), and **MoveIt 2** for the arm.
+- **Base odometry** is calibrated against Gazebo's ground truth. The simulated base slips, so its wheel odometry reports about 30 % more rotation and 7 % more distance than the robot makes; two multipliers of the base controller, set at launch, bring both errors under 2 % (a stated simplification).
+- **The walking person** is a kinematic model that waits while its next step would bring it within 0.9 m of the robot, as a person would. Without this it would walk through the robot and push it (a stated simplification). Nav2 still has to avoid it on the way.
 - **Manipulation** uses planned reaches to grasp poses computed from object poses. When the gripper closes, the object is attached to the gripper (a stated simplification).
 - **Objects and people** are perceived from Gazebo ground-truth poses and turned into symbols.
 - **Speech** is typed on a terminal "tablet" (optionally Whisper). The robot answers with text and with a TTS engine (Piper).
@@ -352,10 +354,11 @@ The representation has a **general part**, valid in any home, and a **task-speci
 exchange/
 ├── simulation/                     # ROS 2 package (ament_python)
 │   ├── worlds/home.world           # furnished flat (generated)
-│   ├── tools/generate_home_world.py
+│   ├── tools/                      # world and map generators, odometry and Nav2 checks
 │   ├── simulation/person_walker.py # moves the walking person
-│   ├── maps/                       # map of home.world (slam_toolbox)
-│   ├── config/                     # Nav2, SLAM, RViz
+│   ├── maps/                       # map of home.world (generated from the world)
+│   ├── config/                     # Nav2, RViz (and the SLAM settings of the first attempt)
+│   ├── scripts/calibrate_base.sh   # wheel odometry calibration of the simulated base
 │   └── launch/                     # sim.launch.py, nav.launch.py
 └── hrai_social/                    # ROS 2 package; core in pure Python
     ├── models/        # User, WorldState, Place, WorldObject, Action, Plan, Interaction
@@ -376,8 +379,9 @@ The core of `hrai_social` has no ROS dependency, so it is developed and tested o
 ### 5.2 Simulation
 
 - **World:** `home.world` contains only simple shapes, so it needs no external models. The robot spawns at the origin, on the dock. Table top at 0.75 m, counter top at 0.90 m, both within TIAGo's reach. The mug and teapot handles face the robot's approach side.
-- **Map:** run SLAM once on `home.world` (`slam_toolbox`, `config/slam_params.yaml`), save the map to `maps/`, and point `nav.launch.py` to it with the initial pose `(0, 0, 0)`. Because the robot starts at the origin, the map frame coincides with the world frame, so the approach poses in `scenario.py` are written in world coordinates.
-- **Moving person:** `ros2 run simulation person_walker` moves `walking_person` back and forth across the living room (x = 1 m, y from −2.2 to 2.2 m, 0.4 m/s), crossing the path between the dock and the door. It is a kinematic model moved through `/set_entity_state` (plugin `gazebo_ros_state` in the world) and not a Gazebo `<actor>`, because actors are invisible to the laser. It can be paused with `ros2 param set /person_walker enabled false`.
+- **Map:** `tools/generate_home_map.py` draws `maps/home.pgm` and `home.yaml` from the same description as the world. Walls, table, counter and armchair are occupied; the whole table top is occupied, because the laser sees only the legs and Nav2 would otherwise plan under the table, where the torso hits it. People and graspable objects are left out. SLAM (`slam_toolbox`) was tried first and gave maps with phantom walls, because the simulated base slips; since the world is known exactly, the generated map replaces it. `nav.launch.py` loads the map with the initial pose `(0, 0, 0)`. Because the robot starts at the origin, the map frame coincides with the world frame, so the approach poses in `scenario.py` are written in world coordinates.
+- **Odometry:** uncalibrated, the base's wheel odometry reports about 30 % more rotation and 7 % more distance than Gazebo's ground truth (the same in PAL's empty world), and Nav2 stopped 30–50 cm and up to 25° from the approach poses. `scripts/calibrate_base.sh`, run by the launch files, sets the wheel separation (× 1.216) and wheel radius (× 0.932) multipliers of `mobile_base_controller`, measured with `tools/odom_check.py`. Both errors drop under 2 %.
+- **Moving person:** `ros2 run simulation person_walker` moves `walking_person` back and forth across the living room (x = 1 m, y from −2.2 to 2.2 m, 0.4 m/s), crossing the path between the dock and the door. It is a kinematic model moved through `/set_entity_state` (plugin `gazebo_ros_state` in the world) and not a Gazebo `<actor>`, because actors are invisible to the laser. A kinematic model walks through the robot and shoves it, which the wheel odometry does not see, and AMCL gets lost; so the person waits while its next step would bring it within 0.9 m of the robot (centre to centre), then walks on. It can be paused with `ros2 param set /person_walker enabled false`.
 - **Grasping:** MoveIt plans the reach. When the gripper closes, the object is attached to the gripper link (IFRA_LinkAttacher, with `set_entity_state` as fallback). This simplification is stated in the report.
 - **Launch:** `ros2 launch simulation nav.launch.py world_name:=home`, then `ros2 run simulation person_walker`, then the `hrai_social` node. On machines without a GPU: `start_tiago_cpu.sh`.
 
@@ -385,7 +389,7 @@ The core of `hrai_social` has no ROS dependency, so it is developed and tested o
 
 ROS 2 Humble, Nav2 (`nav2_simple_commander`), MoveIt 2 (Python API), Gazebo Classic with `gazebo_ros`, SQLite (Python standard library), an LLM through an API or Ollama with JSON tool calls, Piper TTS, optionally faster-whisper. Tests with `pytest`.
 
-### 5.4 Status (30 November 2026)
+### 5.4 Status (2 December 2026)
 
 | Part | Status |
 |---|---|
@@ -394,8 +398,8 @@ ROS 2 Humble, Nav2 (`nav2_simple_commander`), MoveIt 2 (Python API), Gazebo Clas
 | Scripted demo of interactions 2, 3, 5 with inner state (`python -m hrai_social.demo`) | Done |
 | Static checks of `home.world` (sync with generator, symbols, support surfaces, overlaps, door, approach poses, reach, handover distance) | Done |
 | Memory: SQLite profiles with logged trust updates, episodes with "usual object" recall, taught procedures, seeded history, JSON snapshot | Done (123 tests passing in total) |
-| `home.world`, `person_walker` | Loaded in Gazebo Classic: 22/22 models, objects stable, walker moves. TIAGo, Nav2 and MoveIt still to check |
-| Map of `home.world`, `nav.launch.py` update | To do |
+| `home.world`, `person_walker` | Checked in Gazebo with TIAGo: 22/22 models, objects stable; the walker moves, is seen by the laser and waits for the robot. MoveIt reach still to check |
+| Map generated from `home.world`, `nav.launch.py` per world, base odometry calibration | Done: Nav2 round trip dock → table → counter → armchair → dock, 4/4 goals with the person walking |
 | Dialogue manager: template intents (EN/IT), reference resolution with pointing and memory, clarification, refusal with offer to call, uncertain speaker, routines | Done (166 tests passing in total) |
 | Coaching: lessons in EN/IT, steps recorded only if executed, routine owner vs. author, recall, permissions | Done (196 tests passing in total) |
 | Tablet CLI | To do |
@@ -484,7 +488,7 @@ Scripts run on the mock backend (and, where it matters, in simulation) to produc
 
 1. **Concluding remarks:** what the robot can do and how it meets O1–O5.
 2. **What we learned:** HRI design, ROS 2 integration, LLM plus rule-based reasoning.
-3. **Harder than expected:** e.g. grasping in Gazebo, synchronising Nav2 and MoveIt, LLM reliability with tool calls.
+3. **Harder than expected:** e.g. the slipping simulated base (SLAM maps with phantom walls, Nav2 stopping off its goals: hence the generated map and the odometry calibration), grasping in Gazebo, synchronising Nav2 and MoveIt, LLM reliability with tool calls.
 4. **Strengths and limitations:** strengths are transparency, personalisation and safety by design. Limitations are ground-truth perception, simulated voice identity, simplified grasping, typed speech and two predefined users.
 5. **Further improvements:** a learned manipulation policy with effect previews, real perception and speaker recognition, real-robot tests, long-term memory, social navigation.
 
@@ -496,7 +500,7 @@ Two parallel work streams that meet at the `RobotAPI` interface.
 
 | Week | Robot and simulation | Social layer | Milestone |
 |---|---|---|---|
-| 1 | `home.world` checked in Gazebo; SLAM map; Nav2 dock ↔ table ↔ armchair | Models, mock robot, knowledge, rule layer, perception, memory ✅ | Robot navigates in the flat |
+| 1 | `home.world` checked in Gazebo; map generated from the world; Nav2 dock ↔ table ↔ armchair ✅ | Models, mock robot, knowledge, rule layer, perception, memory ✅ | Robot navigates in the flat |
 | 2 | `navigate_to` with approach poses; `person_walker` running; Nav2 avoids it | Preview ✅; reasoning: templates, clarification, refusal | Navigation with a moving person |
 | 3 | `plan_pick`, `execute`, `plan_place` with MoveIt and attachment | Tablet CLI on top of the demo | Mug picked in Gazebo |
 | 4 | Preview in RViz; `look_at`; `handover` | Coaching; MVP run of interactions 1, 2, 3, 5 | **MVP: interactions 1, 2, 3, 5 on the mock** |

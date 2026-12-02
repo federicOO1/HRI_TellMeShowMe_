@@ -27,9 +27,8 @@ On Windows, clone and run inside WSL2 and check the clock first: see "Windows wi
 On the 4-core laptop without GPU the simulation ran at about 0.4× real time with Gazebo, RViz and MoveIt open; on a 48-core PC under WSL2 (also software rendering) at about 0.78×.
 
 **Next steps, in order**
-1. Update `PROJECT_PROPOSAL.md`: the map is generated from the world, not built with `slam_toolbox` (§3.4, §5.2, §9). Add the odometry calibration and the waiting walker to the stated simplifications.
-2. MoveIt reach and grasp from the table and counter approach poses, checked from where the robot actually stops (up to about 30 cm off at the counter), then the `RosRobot` backend and the ROS node (step 11).
-3. The rest is under "Open points".
+1. MoveIt reach and grasp from the table and counter approach poses, checked from where the robot actually stops (up to about 30 cm off at the counter), then the `RosRobot` backend and the ROS node (step 11).
+2. The rest is under "Open points".
 
 When the branch is reviewed, merge `sim-world-remote` into `main`.
 
@@ -235,7 +234,6 @@ Not checked yet: MoveIt reach from the approach poses, grasping. MoveIt logs an 
 - **Highest priority:** MoveIt reach and grasp from the table and counter approach poses (`plan_pick`, attachment), then the `RosRobot` backend.
 - AMCL is 28–35 cm off at the kitchen counter (both WSL runs), and with the lower goal tolerance this is now most of the goal error there. Check whether the arm reaches the counter objects from where the robot stops; if not, look at AMCL near the counter (laser model, particles) or add a final alignment step.
 - Nav2's bring-up can hang on a lost service reply (see "How to run"). Possible fixes: start the lifecycle managers with `autostart: False` and trigger the start-up a few seconds later, when discovery has settled; switch to Cyclone DDS (installed in the image); or use the GPU to lower the CPU load.
-- `PROJECT_PROPOSAL.md` still says the map is built with `slam_toolbox` (§3.4, §5.2, §9): update it to the generated map.
 - Nav2's `robot_radius` is 0.22 m, TIAGo's base is 0.27 m: consider a footprint or a larger radius if the robot brushes the door or the furniture.
 - The world name `home` clashes with PAL's `home.world` (see How to run); renaming ours would remove the trap.
 - Visual preview in RViz (MoveIt display trajectory): it is the "Show me" of the title.
