@@ -11,7 +11,7 @@ Work is on the branch **`sim-world-remote`** (pushed). `main` does not have it y
 **State**
 - Social layer: steps 0–8 done, 198 tests pass.
 - Simulation: the TIAGo image builds and runs. `home.world` is populated and checked in Gazebo. The map is generated from the world (SLAM gave phantom walls). The base's wheel odometry is calibrated. The walking person waits for the robot.
-- Nav2 round trip dock → table → counter → armchair → dock: 4/4 goals reached with the person walking. With the goal tolerance lowered to 0.08 m / 0.1 rad, the robot stops 9–33 cm and at most 7° from the approach poses (before: up to 46 cm and 20°). What is left is mostly AMCL's error, largest at the kitchen counter (about 30 cm). Details in the runtime checks below.
+- Nav2 round trip dock → table → counter → armchair → dock: 4/4 goals reached with the person walking. With the goal tolerance lowered to 0.08 m / 0.1 rad, the robot stops 9–33 cm and at most 7° from the approach poses (before: up to 46 cm and 20°). What is left is mostly AMCL's error, largest at the kitchen counter (about 30 cm). But the final approach is now slow: in a second run, the counter and dock legs did not finish within the script's 180 s (see Open points). Details in the runtime checks below.
 - Also checked on Windows with WSL2 (see "How to run"). There, Nav2's bring-up sometimes hangs on a lost service reply: see "How to run" for the check and the way out.
 
 **Restart on another PC**
@@ -209,6 +209,7 @@ Same image, run with `start_tiago_cpu.sh` on a 48-core PC under WSL2 (software r
 | Wheel odometry, calibrated (`tools/odom_check.py`) | Rotation 2.4–3.2 % under ground truth, distance within 0.1–0.6 % |
 | Nav2 round trip, goal tolerance 0.25 m / 0.25 rad, walker walking | 4/4 goals reached (table 22 s, counter 20 s, armchair 48 s, dock 16 s of simulated time). The robot stops 25–46 cm and up to 20° from the approach poses; AMCL within 7–32 cm of ground truth. The walker waited 11 times, closest 0.78 m |
 | Nav2 round trip, goal tolerance 0.08 m / 0.1 rad, walker walking | 4/4 goals reached (table 27 s, counter 74 s, armchair 151 s, dock 85 s). Goal error: table 16 cm / 3°, counter 33 cm / 4°, armchair 20 cm / 4°, dock 9 cm / 7°. AMCL error at the same moments: 9, 35, 15, 3 cm. The robot now stops where AMCL places the goal, so what is left is the localization error, largest at the counter (28–35 cm in both runs). The legs take longer (337 s against 105 s in total); the armchair leg came close to the script's 180 s timeout. The walker waited 3 times, closest 0.92 m |
+| Nav2 round trip, goal tolerance 0.08 m / 0.1 rad, second run | 2/4: table (30 s, 16 cm / 4°) and armchair (115 s, 17 cm / 1°) reached. Counter (40 cm / 12° away, AMCL 38 cm off) and dock (10 cm / 14° away) were cancelled at the script's 180 s. Close to the goal, the fine positioning moves less than the progress checker asks (0.5 m in 10 s): "Failed to make progress" 20 times, then spin, back-up and wait recoveries. At the counter DWB often found no valid trajectory ("No valid trajectories", 150 times). AMCL's yaw error reached 8°, more than the 0.1 rad (6°) tolerance |
 | Nav2 bring-up | Hung in 2 of 3 launches on a lost `change_state` reply (see "How to run"); brought up by hand |
 | GPU rendering through Mesa d3d12 (`/dev/dxg`, see "How to run") | Real-time factor 0.96 idle, 0.94 navigating; Nav2 came up in 3 of 3 launches. The base laser returns `-inf` on all 666 beams, also on the dock with the walls 2–4 m away. Round trip: table reached, then AMCL lost (3–4 m off) and the other 3 legs failed, with the robot under the table. Not usable |
 
@@ -238,7 +239,8 @@ Not checked yet: MoveIt reach from the approach poses, grasping. MoveIt logs an 
 
 ## Open points
 
-- **Highest priority:** MoveIt reach and grasp from the table and counter approach poses (`plan_pick`, attachment), then the `RosRobot` backend.
+- **Highest priority:** make the final approach reliable with the lower goal tolerance. In the second run 2 of 4 legs did not finish (see the WSL runtime check). Candidates: lower `progress_checker.required_movement_radius` from 0.5 m (or give a longer `movement_time_allowance`), so that slow fine positioning is not aborted; and set the yaw tolerance above AMCL's yaw noise (up to 8° seen), e.g. 0.15 rad. Check with at least two runs of `tools/nav_round_trip.py`.
+- Then MoveIt reach and grasp from the table and counter approach poses (`plan_pick`, attachment), then the `RosRobot` backend.
 - AMCL is 28–35 cm off at the kitchen counter (both WSL runs), and with the lower goal tolerance this is now most of the goal error there. Check whether the arm reaches the counter objects from where the robot stops; if not, look at AMCL near the counter (laser model, particles) or add a final alignment step.
 - Nav2's bring-up can hang on a lost service reply (see "How to run"). Possible fixes: start the lifecycle managers with `autostart: False` and trigger the start-up a few seconds later, when discovery has settled; or switch to Cyclone DDS (installed in the image). Full GPU rendering avoided the hang but breaks the laser (see "Windows with WSL2").
 - Nav2's `robot_radius` is 0.22 m, TIAGo's base is 0.27 m: consider a footprint or a larger radius if the robot brushes the door or the furniture.
