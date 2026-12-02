@@ -114,6 +114,9 @@ def generate_launch_description():
     # Wheel odometry calibration of the simulated base (see scripts/calibrate_base.sh).
     calibrate_base = ExecuteProcess(cmd=['bash', os.path.join(pkg_sim, 'scripts', 'calibrate_base.sh')], output='screen')
 
+    # Keeps a grasped object in the gripper (simulation/object_attacher.py).
+    object_attacher = Node(package='simulation', executable='object_attacher', name='object_attacher', output='screen')
+
     localization = OpaqueFunction(function=_localization, kwargs={'pkg_sim': pkg_sim, 'nav_params': nav_params})
 
     # The lifecycle managers do not start their nodes themselves: scripts/start_nav2.sh asks them a few
@@ -247,6 +250,7 @@ def generate_launch_description():
         world_name_arg,
         tiago,
         calibrate_base,
+        object_attacher,
         nav2_nodes,
         rviz,
         initial_pose,

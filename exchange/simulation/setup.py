@@ -50,6 +50,7 @@ setup(
     entry_points={
         "console_scripts": [
             "person_walker = simulation.person_walker:main",
+            "object_attacher = simulation.object_attacher:main",
         ],
     },
     zip_safe=True,

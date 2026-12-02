@@ -4,12 +4,13 @@ What has been built so far, how to run it, and what is left. The full plan is in
 
 > **Commit rules (also for AI assistants):** NEVER commit or push with Claude (or any AI assistant) as author or co-author: no `Co-Authored-By` lines, no "Generated with" trailers. Commit messages are a single line, written like a person would write them.
 
-## Where we left off (2 December 2026)
+## Where we left off (3 December 2026)
 
 Work is on the branch **`sim-world-remote`** (pushed). `main` does not have it yet.
 
 **State**
-- Social layer: steps 0–8 done, 198 tests pass.
+- Social layer: steps 0–8 done, 204 tests pass (with the grasp checks).
+- Grasping in Gazebo works from the table and counter approach poses. 13 of the 16 grasps the social layer allows are planned; the other 3 are out of the arm's reach (see "Open points"). In a full run of `tools/pick_check.py`, all 7 default picks succeeded: the object follows the gripper, goes back where it was (within 0.1 cm), and the arm tucks again. Details in the WSL runtime check below.
 - Simulation: the TIAGo image builds and runs. `home.world` is populated and checked in Gazebo. The map is generated from the world (SLAM gave phantom walls). The base's wheel odometry is calibrated. The walking person waits for the robot.
 - Nav2 round trip dock → table → counter → armchair → dock: 4/4 goals reached in two runs with the person walking, 20–56 s per leg. The robot stops 4–9 cm and at most 9° from the approach poses (this morning: up to 46 cm and 20°). Three fixes got it there, all in `config/nav2_params_scan_raw.yaml`:
   - goal tolerance 0.08 m / 0.1 rad;
@@ -26,14 +27,14 @@ Work is on the branch **`sim-world-remote`** (pushed). `main` does not have it y
 3. Build the image (about 20 min on 4 cores, about 10 GB of disk).
 4. Start the container: `bash start_tiago.sh` with an NVIDIA GPU (needs `nvidia-container-toolkit`; the container is `hrai_sim`), otherwise `bash start_tiago_cpu.sh` (the container is `tiago_sim`).
 5. Inside it, build the `simulation` package and launch `nav.launch.py` and `person_walker` ("How to run"). The launch output must show a `[calibrate_base] mobile_base_controller: ...` line and two `[start_nav2] ... active` lines.
-6. Check: `python3 /root/exchange/exchange/simulation/tools/nav_round_trip.py` should give 4/4 `SUCCEEDED`. `tools/odom_check.py` should show odometry within about 2 % of ground truth (if not, the calibration did not run).
+6. Check: `python3 /root/exchange/exchange/simulation/tools/nav_round_trip.py` should give 4/4 `SUCCEEDED`. `tools/odom_check.py` should show odometry within about 2 % of ground truth (if not, the calibration did not run). `tools/pick_check.py` should print `ok` at every step of the 7 picks, and the launch output `[object_attacher] attached <object>` and `released <object>` for each.
 
 On Windows, clone and run inside WSL2 and check the clock first: see "Windows with WSL2" under "How to run".
 
 On the 4-core laptop without GPU the simulation ran at about 0.4× real time with Gazebo, RViz and MoveIt open; on a 48-core PC under WSL2 (also software rendering) at about 0.78×.
 
 **Next steps, in order**
-1. MoveIt reach and grasp from the table and counter approach poses (the robot now stops within about 10 cm and 9° of them), then the `RosRobot` backend and the ROS node (step 11).
+1. The `RosRobot` backend and the ROS node (step 11). Navigation as in `tools/nav_round_trip.py`, picks as in `tools/pick_check.py` (`simulation/arm.py`, `grasps.py`), plus place and handover, which are not written yet. Each plan is shown in RViz before it runs, then the robot waits for consent.
 2. The rest is under "Open points".
 
 When the branch is reviewed, merge `sim-world-remote` into `main`.
@@ -59,6 +60,7 @@ mkdir -p /root/sim_ws/src && ln -sfn /root/exchange/exchange/simulation /root/si
 cd /root/sim_ws && colcon build && source install/setup.bash
 ros2 launch simulation nav.launch.py world_name:=home   # TIAGo, MoveIt, Nav2 + AMCL, RViz
 ros2 run simulation person_walker                      # in a second shell: docker exec -it tiago_sim bash (hrai_sim with start_tiago.sh)
+python3 /root/exchange/exchange/simulation/tools/pick_check.py   # grasps from the table and counter (about 10 min)
 ```
 
 `world_name:=home` must resolve to our world: the package registers itself as `pal_gazebo_worlds_private`, which `pal_gazebo` searches first. PAL ships its own `home.world`, so if the `simulation` package is not built and sourced, PAL's flat loads instead.
@@ -107,13 +109,19 @@ Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 core
 | 10 | Validation scripts (report §6.3) | To do | |
 | 11 | ROS backend (`RosRobot`, Nav2, MoveIt) and ROS node | To do | `hrai_social/robot_api/`, `hrai_social/ros/` |
 | — | Map of `home.world`, `nav.launch.py` per world, base odometry calibration, Nav2 round trip | Done (see below) | `exchange/simulation/` |
+| — | Grasping: grasp poses, MoveIt client, object attachment, pick check from the table and counter | Done; checked in Gazebo (see below) | `exchange/simulation/simulation/`, `tools/pick_check.py` |
 | — | Video, report | To do | |
 
 ## What each part does
 
 ### Scene (`exchange/simulation`)
 
-- `worlds/home.world` is generated by `tools/generate_home_world.py` and made only of simple shapes. It has two rooms joined by a 1.2 m door. The living room has the armchair with Nonna and the robot's dock at the origin. The kitchen has a table (blue and red mug, full teapot, bowl, knife) with Luca beside it, and a counter (tray, pill box, cookie jar).
+- `worlds/home.world` is generated by `tools/generate_home_world.py` and made only of simple shapes. It has two rooms joined by a 1.2 m door. The living room has the armchair with Nonna and the robot's dock at the origin. The kitchen has a table (blue and red mug, full teapot, bowl, knife) with Luca beside it, and a counter (tray, pill box, cookie jar). Every object fits the gripper (9 cm open) in the grasps the social layer allows for it: the bowl and the cookie jar are 8 cm wide, the teapot has a knob on its lid, the tray has a rim.
+- Grasping (step 4 of "Next steps", 3 December):
+  - `simulation/grasps.py` (pure Python) computes candidate poses of `gripper_grasping_frame` for a side, handle or top grasp from the object's shapes in the world file and its pose in Gazebo. It knows the PAL gripper's geometry (fingers from 6.6 cm behind the frame to 9.9 cm in front of it, palm 2.2 cm behind it and 8 cm tall, 9 cm open): the palm stays off the object and 1 cm above the surface, the fingertips stop before a mug's body in a handle grasp, and the approach starts with the fingertips 3 cm clear of the object. A container wider than the gripper (the tray) is pinched by its rim from above. Every candidate also comes turned by half a turn about the approach axis: same grasp, another wrist pose for IK.
+  - `simulation/arm.py` talks to move_group (there is no MoveIt Python API in the image): planning scene, IK, Cartesian paths, OMPL plans (plan only, so the plan can be previewed before it runs), execution, gripper, attaching an object.
+  - `simulation/object_attacher.py`, started by `nav.launch.py`, keeps a grasped object at the gripper: grasping by friction is unreliable in Gazebo, so the object follows `tiago::arm_7_link` through `/set_entity_state` at 20 Hz, with its gravity off (`gazebo_ros_properties`, added to the world).
+  - `tools/pick_check.py` drives to the table and the counter, plans every grasp of every object there, and runs picks: reach, open, approach, close, attach, lift (up to 8 cm), put back, release, retreat, tuck. It reports whether the object followed the gripper and where it ended up.
 - `simulation/person_walker.py` moves a person across the living room, between the dock and the door, through `/set_entity_state`, so Nav2 must avoid a moving obstacle. It runs on Gazebo time, and it waits while its next step would bring it within 0.9 m of the robot (otherwise the kinematic model walks through the robot and shoves it).
 - `maps/home.pgm` / `home.yaml` are generated from the world by `tools/generate_home_map.py`, not built with SLAM (see the runtime check). Walls, table, counter and armchair are occupied; the whole table top is occupied, so Nav2 never plans under the table. People and graspable objects are left out.
 - `launch/nav.launch.py` picks the map and the initial pose from `world_name` (`home`: `maps/home.yaml` at 0, 0, 0; `house`: the old map).
@@ -135,6 +143,7 @@ Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 core
   - the map is in sync with the world, and every approach pose is free in it.
 
   These checks found and fixed three problems: Luca was out of handover reach, some objects were beyond arm reach, and the bowl stood right behind the red mug (moved between the two mugs).
+- `hrai_social/tests/test_grasps.py` checks the grasp poses of `grasps.py` without a simulator: every grasp the social layer allows for an object fits the gripper, the gripper stays above the surface, the palm stays off the object, a handle grasp stops before the body, the approach starts clear of the object.
 
 ### Social layer (`exchange/hrai_social`)
 
@@ -202,7 +211,7 @@ The TIAGo image was built and run on a Linux amd64 laptop (4 cores, no GPU, soft
 | Nav2 round trip, uncalibrated, walker walking | AMCL lost (3.4 m off): the walker walked through the robot and shoved it. Fixed in `person_walker` |
 | Nav2 round trip, calibrated, walker walking (`tools/nav_round_trip.py`) | 4/4 goals reached (dock → table 83 s, → counter 90 s, → armchair 130 s, → dock 45 s of simulated time). The walker waited for the robot 3 times and never touched it (closest 0.70 m, centre to centre). AMCL within 4–26 cm of ground truth. The robot stops 17–42 cm and up to 17° from the approach poses: Nav2's goal tolerance (0.25 m, 0.25 rad) plus the localization error |
 
-## Runtime check on Windows with WSL2 (2 December 2026)
+## Runtime check on Windows with WSL2 (2–3 December 2026)
 
 Same image, run with `start_tiago_cpu.sh` on a 48-core PC under WSL2 (software rendering, no GPU): real-time factor 0.78 with Gazebo's window, RViz, MoveIt and Nav2.
 
@@ -219,7 +228,11 @@ Same image, run with `start_tiago_cpu.sh` on a 48-core PC under WSL2 (software r
 | Nav2 round trips after these fixes (DWB minimum speeds, AMCL beam model) | Walker paused: 4/4 (table 29 s, counter 37 s, armchair 52 s, dock 21 s), 5–10 cm and at most 6° from the goals. With the walker, two runs: 4/4 and 4/4, 20–56 s per leg, 4–9 cm and at most 9° from the goals; the walker came no closer than 0.80 m. The "amcl error" printed by `nav_round_trip.py` (up to 29 cm at the table) is not reliable at the goal: `/amcl_pose` is published only after the robot has moved 0.25 m or turned 0.2 rad, so it is often older than the final approach |
 | GPU rendering through Mesa d3d12 (`/dev/dxg`, see "How to run") | Real-time factor 0.96 idle, 0.94 navigating; Nav2 came up in 3 of 3 launches. The base laser returns `-inf` on all 666 beams, also on the dock with the walls 2–4 m away. Round trip: table reached, then AMCL lost (3–4 m off) and the other 3 legs failed, with the robot under the table. Not usable |
 
-Not checked yet: MoveIt reach from the approach poses, grasping. MoveIt logs an error at start for the CHOMP planner, which is not installed (OMPL, the default, loads).
+| Grasps planned from the approach poses (`tools/pick_check.py`, 3 December) | Table (robot 5.6 cm / 1.1° from the approach pose): 10 of 11. Blue mug side, handle and top; red mug side, handle and top; teapot handle; bowl side and top; knife from above. Each was found at the 1st to 6th candidate, OMPL 0.04–0.20 s, at most 1.0 s per grasp in all. The teapot from above has no reachable candidate (its knob is about 75 cm away). Counter (5.7 cm / 2.9°): 3 of 5. Tray by its rim, pill box from above, cookie jar from the side; the pill box from the side and the cookie jar from above are out of reach |
+| Picks, full run from both places | 7 of 7, all the default grasps: blue mug side and handle, teapot handle, bowl side, tray rim, pill box top, cookie jar side. Each pick takes 41–65 s of simulated time. Every object followed the gripper: it rose 7.3–7.5 cm of an 8 cm lift (the tray 4.9 of 5 cm, the most the arm can do there), 0.4–0.7 cm lower in the gripper than when it was attached. Put back, released and the arm tucked each time; every object ended within 0.1 cm and 0° of where it was |
+| Earlier pick runs | They found the problems listed under "Decisions": the attach reply reporting a failure that MoveIt had applied (the mug stayed attached), the tuck closing the fingers around the bowl, the approach recomputed from the pre-grasp, the tray's lift. In the run before the last fixes, the tray's 8 cm lift stopped at 67 % even without collision checking (the end of the arm's reach), and one tuck plan was turned down by move_group (a finger grazed the tray); a second plan worked |
+
+MoveIt logs an error at start for the CHOMP planner, which is not installed (OMPL, the default, loads).
 
 ## Decisions taken (and why)
 
@@ -247,15 +260,26 @@ Not checked yet: MoveIt reach from the approach poses, grasping. MoveIt logs an 
 | AMCL `laser_min_range` 0.16 m | The outermost beams hit the robot itself at 0.05–0.14 m |
 | Progress checker: 0.2 m in 10 s (was 0.5 m) | The final approach to a goal moves less than 0.5 m in 10 s |
 | Nav2 started by `scripts/start_nav2.sh`, not by the lifecycle managers' autostart | With autostart, a lost service reply blocked a manager forever in 2 of 3 launches on WSL |
+| Planning scene from the world file and Gazebo's model poses (ground-truth perception) | The octomap stays empty in this image, and perception is not what the project is about. The report states it |
+| A grasped object is carried by `object_attacher`, not held by friction | Grasping by friction is unreliable in Gazebo, and IFRA_LinkAttacher is not in the image. MoveIt gets the same object attached to the gripper, so plans with it avoid collisions. The report states it |
+| Bowl and cookie jar 8 cm wide, a knob on the teapot lid, a rim on the tray | Every grasp the social layer allows for an object must fit the 9 cm gripper |
+| Bowl in the front row of the table; tray moved so that its right rim is almost straight ahead of the robot | Further back, the wrist hit the table top before the fingers reached the bowl; where the tray was first, its rims were out of reach |
+| Grasp search: IK at the grasp, then a straight retreat to the pre-grasp; every candidate also turned half a turn about the approach axis | MoveIt's KDL solver often found no solution at a pre-grasp in the air (e.g. the red mug's handle), but did at the grasp. The turned candidate gives IK another wrist pose for the same grasp |
+| The approach that runs is the one planned from the pre-grasp | Recomputed from where the arm stopped, the straight path drifted to another wrist pose and stopped at 86 % (tray) |
+| After letting go: straight up until the fingers are above the object, then tuck; the gripper closes only when clear | Backing off along the approach failed for the bowl (path 93 %), and the tuck then closed the fingers around it and threw it 62 cm. If the gripper cannot get clear, the check stops |
+| The check lifts up to 8 cm, and at least 3 cm | At the back of the counter the arm reaches only 5–7 cm higher (the tray) |
 
 ## Open points
 
-- **Highest priority:** MoveIt reach and grasp from the table and counter approach poses (`plan_pick`, attachment), then the `RosRobot` backend.
+- **Highest priority:** the `RosRobot` backend and the ROS node (step 11), on top of `simulation/arm.py` and `grasps.py`: pick as in `tools/pick_check.py`, then place and handover, which are not written yet.
+- Grasps that no candidate reaches from the approach poses: the teapot from above (its knob is about 75 cm from the robot), the pill box from the side, the cookie jar from above. Each object's default grasp works. If a person asks for one of these ("take the teapot from the top"), the robot must say it cannot and offer the grasp it can do.
+- MoveIt's IK is KDL, which misses solutions near the robot's midline and from the tucked arm (hence the second seed and the turned candidates). Another IK plugin, if one is in the image, could make the search simpler.
+- A lifted object hangs 0.4–0.7 cm lower in the gripper than when it was attached. Not a problem for the demo; likely the 20 Hz update of `object_attacher`.
 - `tools/nav_round_trip.py` reads the localization error from `/amcl_pose`, which can be older than the final approach (see the WSL runtime check). Take it from the `map` → `base_footprint` transform instead.
 - Faster simulation on WSL: put only the Gazebo window and RViz on the GPU, keeping gzserver (and the laser) in software rendering (see "Windows with WSL2"). Untested.
 - Nav2's `robot_radius` is 0.22 m, TIAGo's base is 0.27 m: consider a footprint or a larger radius if the robot brushes the door or the furniture.
 - The world name `home` clashes with PAL's `home.world` (see How to run); renaming ours would remove the trap.
-- Visual preview in RViz (MoveIt display trajectory): it is the "Show me" of the title.
+- Visual preview in RViz: it is the "Show me" of the title. `arm.py` plans without executing, so move_group already publishes each plan on `/display_planned_path` before it runs; `RosRobot` must show it, then wait for consent.
 - Decide whether an LLM is added on top of the templates (optional) and say so in the proposal.
 - Piper TTS for the robot's voice.
 - Take the exact references of the seminar papers for the Related work.
