@@ -78,9 +78,15 @@ Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 core
   ```powershell
   $o = [double]((w32tm /stripchart /computer:time.windows.com /samples:1 /dataonly)[-1] -split ', ')[1].TrimEnd('s'); "offset $o s"; Set-Date (Get-Date).AddSeconds($o)
   ```
-  Without a working sync, Windows will drift again. To stop the jumps for good, turn off timesyncd in WSL (no sudo password needed): `wsl -d Ubuntu-24.04 -u root -- systemctl disable --now systemd-timesyncd`. WSL then simply follows Windows.
+  Without a working sync, Windows will drift again. To stop the jumps for good, turn off timesyncd in WSL (no sudo password needed): `wsl -d Ubuntu-24.04 -u root -- systemctl disable --now systemd-timesyncd`. WSL then simply follows Windows (done on the PC used here: 0 jumps in 2 minutes afterwards).
 - `gz stats` prints nothing under `timeout` or into a pipe (it buffers): use `gz stats -d 10`.
-- Real-time factor with `start_tiago_cpu.sh` (Gazebo window, RViz, MoveIt and Nav2, all in software rendering): 0.79 idle, 0.78 while navigating. `start_tiago.sh` (GPU) not tried on WSL yet.
+- Real-time factor with `start_tiago_cpu.sh` (Gazebo window, RViz, MoveIt and Nav2, all in software rendering): 0.79 idle, 0.78 while navigating. Of the ~19 cores in use, gzserver takes about 10, the Gazebo window 6 and RViz 3.
+- **GPU: not usable as is.** `start_tiago.sh` does not fit WSL:
+  - it turns the GPU on only if `nvidia-container-toolkit` is installed in the distro;
+  - it selects NVIDIA's GLX library, which WSL does not have;
+  - it leaves `RMW_IMPLEMENTATION` unset, so the entrypoint's shell runs Cyclone DDS while `docker exec` shells run Fast DDS.
+
+  On WSL, OpenGL reaches the GPU through Mesa's d3d12 driver. Run the container with `--device /dev/dxg -v /usr/lib/wsl:/usr/lib/wsl:ro -e LD_LIBRARY_PATH=/usr/lib/wsl/lib -e MESA_D3D12_DEFAULT_ADAPTER_NAME=NVIDIA` instead of the two software-rendering variables; `glxinfo -B` then reports `D3D12 (NVIDIA GeForce RTX 4090)`. The simulation runs at 0.94–0.96× real time, **but TIAGo's base laser (`gpu_lidar`, rendered by gzserver) returns `-inf` on every beam**, so AMCL gets lost and the costmaps stay empty (see the runtime check). Untested option: keep gzserver in software rendering and put only the Gazebo window and RViz on the GPU. `tiago_gazebo` has a `gzclient` argument for starting the window separately.
 
 ## Status
 
@@ -204,6 +210,7 @@ Same image, run with `start_tiago_cpu.sh` on a 48-core PC under WSL2 (software r
 | Nav2 round trip, goal tolerance 0.25 m / 0.25 rad, walker walking | 4/4 goals reached (table 22 s, counter 20 s, armchair 48 s, dock 16 s of simulated time). The robot stops 25–46 cm and up to 20° from the approach poses; AMCL within 7–32 cm of ground truth. The walker waited 11 times, closest 0.78 m |
 | Nav2 round trip, goal tolerance 0.08 m / 0.1 rad, walker walking | 4/4 goals reached (table 27 s, counter 74 s, armchair 151 s, dock 85 s). Goal error: table 16 cm / 3°, counter 33 cm / 4°, armchair 20 cm / 4°, dock 9 cm / 7°. AMCL error at the same moments: 9, 35, 15, 3 cm. The robot now stops where AMCL places the goal, so what is left is the localization error, largest at the counter (28–35 cm in both runs). The legs take longer (337 s against 105 s in total); the armchair leg came close to the script's 180 s timeout. The walker waited 3 times, closest 0.92 m |
 | Nav2 bring-up | Hung in 2 of 3 launches on a lost `change_state` reply (see "How to run"); brought up by hand |
+| GPU rendering through Mesa d3d12 (`/dev/dxg`, see "How to run") | Real-time factor 0.96 idle, 0.94 navigating; Nav2 came up in 3 of 3 launches. The base laser returns `-inf` on all 666 beams, also on the dock with the walls 2–4 m away. Round trip: table reached, then AMCL lost (3–4 m off) and the other 3 legs failed, with the robot under the table. Not usable |
 
 Not checked yet: MoveIt reach from the approach poses, grasping. MoveIt logs an error at start for the CHOMP planner, which is not installed (OMPL, the default, loads).
 
@@ -233,7 +240,7 @@ Not checked yet: MoveIt reach from the approach poses, grasping. MoveIt logs an 
 
 - **Highest priority:** MoveIt reach and grasp from the table and counter approach poses (`plan_pick`, attachment), then the `RosRobot` backend.
 - AMCL is 28–35 cm off at the kitchen counter (both WSL runs), and with the lower goal tolerance this is now most of the goal error there. Check whether the arm reaches the counter objects from where the robot stops; if not, look at AMCL near the counter (laser model, particles) or add a final alignment step.
-- Nav2's bring-up can hang on a lost service reply (see "How to run"). Possible fixes: start the lifecycle managers with `autostart: False` and trigger the start-up a few seconds later, when discovery has settled; switch to Cyclone DDS (installed in the image); or use the GPU to lower the CPU load.
+- Nav2's bring-up can hang on a lost service reply (see "How to run"). Possible fixes: start the lifecycle managers with `autostart: False` and trigger the start-up a few seconds later, when discovery has settled; or switch to Cyclone DDS (installed in the image). Full GPU rendering avoided the hang but breaks the laser (see "Windows with WSL2").
 - Nav2's `robot_radius` is 0.22 m, TIAGo's base is 0.27 m: consider a footprint or a larger radius if the robot brushes the door or the furniture.
 - The world name `home` clashes with PAL's `home.world` (see How to run); renaming ours would remove the trap.
 - Visual preview in RViz (MoveIt display trajectory): it is the "Show me" of the title.
