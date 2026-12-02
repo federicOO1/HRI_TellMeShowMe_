@@ -26,6 +26,7 @@ setup(
         (share("worlds"), glob(os.path.join("worlds", "*"))),
         (share("maps"), glob(os.path.join("maps", "*"))),
         (share("config"), glob(os.path.join("config", "*"))),
+        (share("scripts"), glob(os.path.join("scripts", "*"))),
         # Register as pal_gazebo_worlds_private so tiago_gazebo finds our worlds
         (
             os.path.join("share", "pal_gazebo_worlds_private", "worlds"),

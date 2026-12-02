@@ -21,6 +21,7 @@ from hrai_social.scenario import build_world
 SIM = Path(__file__).resolve().parents[2] / "simulation"
 WORLD = SIM / "worlds" / "home.world"
 GENERATOR = SIM / "tools" / "generate_home_world.py"
+MAP_GENERATOR = SIM / "tools" / "generate_home_map.py"
 
 pytestmark = pytest.mark.skipif(not WORLD.exists(), reason="simulation package not present")
 
@@ -112,13 +113,30 @@ def _obstacles(models, exclude=()):
 
 # --- file -------------------------------------------------------------------------
 
+def _load(path):
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def test_world_parses_and_is_in_sync_with_generator():
     root = ET.parse(WORLD).getroot()
     assert root.tag == "sdf" and root.find("world").get("name") == "home"
-    spec = importlib.util.spec_from_file_location("gen_home", GENERATOR)
-    gen = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(gen)
-    assert WORLD.read_text() == gen.build_xml(), "run tools/generate_home_world.py"
+    assert WORLD.read_text() == _load(GENERATOR).build_xml(), "run tools/generate_home_world.py"
+
+
+def test_map_is_in_sync_with_world_and_approach_poses_are_free(scenario):
+    gen = _load(MAP_GENERATOR)
+    pgm, yaml = gen.build_map()
+    assert gen.PGM.read_bytes() == pgm and gen.YAML.read_text() == yaml, "run tools/generate_home_map.py"
+    width, height = gen.SIZE
+    cells = pgm[-width * height:]
+    for place in scenario.places.values():
+        x, y, _ = place.pose
+        col = int((x - gen.ORIGIN[0]) / gen.RESOLUTION)
+        row = height - 1 - int((y - gen.ORIGIN[1]) / gen.RESOLUTION)
+        assert cells[row * width + col] == gen.FREE, f"{place.name} approach pose is not free in the map"
 
 
 def test_state_plugin_for_person_walker():
