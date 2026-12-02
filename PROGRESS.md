@@ -11,6 +11,37 @@ python3.10 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m hrai_social.demo          # scripted interactions with the inner state
 ```
 
+### The demo (`exchange/hrai_social/hrai_social/demo.py`)
+
+**What it is.** A scripted run of the project's interactions on any laptop, with no ROS, Gazebo or GPU. People "speak" with natural sentences in English or Italian. Each sentence goes through the whole social layer: speaker identification, dialogue manager, reference resolution, rule layer, gating, preview and consent, memory and trust update. Only the robot's body is simulated (`MockRobot`): it updates the world model instead of moving.
+
+**How to use it.**
+
+```bash
+cd exchange/hrai_social
+.venv/bin/python -m hrai_social.demo              # all scenes
+.venv/bin/python -m hrai_social.demo 1 4          # only some scenes, in the given order
+```
+
+| Scene | What it shows |
+|---|---|
+| `1` | Interactions 1 and 2: "Bring me my mug" resolved from memory; preview, "No, it's hot, take it by the handle", re-plan, approval. Then "that cup": the robot asks which one, or the person points at it |
+| `2b` | The preference learned in scene 1 (Nonna: mugs by the handle) applied to a cold mug |
+| `3` | Interaction 3: Luca (high trust) asks for the bowl, no preview |
+| `4` | Interaction 4: Luca teaches "Nonna's tea" step by step; at 11:00 the family rule asks for confirmation; at 16:30 the robot runs the routine; Luca may not change it |
+| `5` | Interaction 5: knife refused to Luca with an offer to call Nonna; cookies refused because of Nonna's diet; uncertain speaker, then "It's me, Nonna" |
+| `trust` | Table of how the gate changes with trust (ask vs. narrate), then "You can just do it" |
+| `memory` | What the robot remembers about Nonna: trust history, preferences, episodes, usual mug |
+
+Scenes share one memory, in the order they run, so later scenes see what earlier ones taught: for example, `2b` after `1` uses the handle preference.
+
+**How to read the output.**
+- `[Nonna]` and `[Luca]` are people; `[someone]` is a speaker the robot could not identify.
+- `[TIAGo]` is what the robot says.
+- Lines starting with `·` are the robot's inner state for that turn: resolved reference and its source, rule-layer decision with reasons, gate (ask or narrate), trust after the turn, what was learned, coaching steps recorded.
+
+`tests/test_demo.py` runs all scenes and checks the key sentences, so the demo cannot silently break.
+
 Simulation (inside the ROS 2 container, not yet checked):
 
 ```bash
