@@ -4,6 +4,33 @@ What has been built so far, how to run it, and what is left. The full plan is in
 
 > **Commit rules (also for AI assistants):** NEVER commit or push with Claude (or any AI assistant) as author or co-author: no `Co-Authored-By` lines, no "Generated with" trailers. Commit messages are a single line, written like a person would write them.
 
+## Where we left off (2 December 2026)
+
+Work is on the branch **`sim-world-remote`** (pushed). `main` does not have it yet.
+
+**State**
+- Social layer: steps 0–8 done, 198 tests pass.
+- Simulation: the TIAGo image builds and runs. `home.world` is populated and checked in Gazebo. The map is generated from the world (SLAM gave phantom walls). The base's wheel odometry is calibrated. The walking person waits for the robot.
+- Nav2 round trip dock → table → counter → armchair → dock: 4/4 goals reached with the person walking, but the robot stops 17–42 cm and up to 17° from the approach poses (goal tolerance 0.25 m / 0.25 rad). Details in "Runtime check with TIAGo" below.
+
+**Restart on another PC**
+1. `git clone https://github.com/federicOO1/HRI_TellMeShowMe_.git && cd HRI_TellMeShowMe_ && git switch sim-world-remote`
+2. Run the tests (first block of "How to run").
+3. Build the image (about 20 min on 4 cores, about 10 GB of disk).
+4. Start the container: `bash start_tiago.sh` with an NVIDIA GPU (needs `nvidia-container-toolkit`; the container is `hrai_sim`), otherwise `bash start_tiago_cpu.sh` (the container is `tiago_sim`).
+5. Inside it, build the `simulation` package and launch `nav.launch.py` and `person_walker` ("How to run"). The launch output must show a `[calibrate_base] mobile_base_controller: ...` line.
+6. Check: `python3 /root/exchange/exchange/simulation/tools/nav_round_trip.py` should give 4/4 `SUCCEEDED`. `tools/odom_check.py` should show odometry within about 2 % of ground truth (if not, the calibration did not run).
+
+On the 4-core laptop without GPU the simulation ran at about 0.4× real time with Gazebo, RViz and MoveIt open; a faster PC should get closer to 1×.
+
+**Next steps, in order**
+1. Make Nav2 stop on the approach poses: in `exchange/simulation/config/nav2_params_scan_raw.yaml`, set `xy_goal_tolerance` to about 0.08 in both `general_goal_checker` and `FollowPath` (they must match), and `yaw_goal_tolerance` to about 0.1. Re-run `tools/nav_round_trip.py`.
+2. Update `PROJECT_PROPOSAL.md`: the map is generated from the world, not built with `slam_toolbox` (§3.4, §5.2, §9). Add the odometry calibration and the waiting walker to the stated simplifications.
+3. MoveIt reach and grasp from the table and counter approach poses, then the `RosRobot` backend and the ROS node (step 11).
+4. The rest is under "Open points".
+
+When the branch is reviewed, merge `sim-world-remote` into `main`.
+
 ## How to run
 
 ```bash
@@ -24,7 +51,7 @@ source /root/tiago_public_ws/install/setup.bash
 mkdir -p /root/sim_ws/src && ln -sfn /root/exchange/exchange/simulation /root/sim_ws/src/simulation
 cd /root/sim_ws && colcon build && source install/setup.bash
 ros2 launch simulation nav.launch.py world_name:=home   # TIAGo, MoveIt, Nav2 + AMCL, RViz
-ros2 run simulation person_walker                      # in a second shell (docker exec -it tiago_sim bash)
+ros2 run simulation person_walker                      # in a second shell: docker exec -it tiago_sim bash (hrai_sim with start_tiago.sh)
 ```
 
 `world_name:=home` must resolve to our world: the package registers itself as `pal_gazebo_worlds_private`, which `pal_gazebo` searches first. PAL ships its own `home.world`, so if the `simulation` package is not built and sourced, PAL's flat loads instead.
