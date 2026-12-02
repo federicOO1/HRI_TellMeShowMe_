@@ -11,7 +11,8 @@ Work is on the branch **`sim-world-remote`** (pushed). `main` does not have it y
 **State**
 - Social layer: steps 0–8 done, 198 tests pass.
 - Simulation: the TIAGo image builds and runs. `home.world` is populated and checked in Gazebo. The map is generated from the world (SLAM gave phantom walls). The base's wheel odometry is calibrated. The walking person waits for the robot.
-- Nav2 round trip dock → table → counter → armchair → dock: 4/4 goals reached with the person walking, but the robot stops 17–42 cm and up to 17° from the approach poses (goal tolerance 0.25 m / 0.25 rad). Details in "Runtime check with TIAGo" below.
+- Nav2 round trip dock → table → counter → armchair → dock: 4/4 goals reached with the person walking. With the goal tolerance lowered to 0.08 m / 0.1 rad, the robot stops 9–33 cm and at most 7° from the approach poses (before: up to 46 cm and 20°). What is left is mostly AMCL's error, largest at the kitchen counter (about 30 cm). Details in the runtime checks below.
+- Also checked on Windows with WSL2 (see "How to run"). There, Nav2's bring-up sometimes hangs on a lost service reply: see "How to run" for the check and the way out.
 
 **Restart on another PC**
 1. `git clone https://github.com/federicOO1/HRI_TellMeShowMe_.git && cd HRI_TellMeShowMe_ && git switch sim-world-remote`
@@ -21,13 +22,14 @@ Work is on the branch **`sim-world-remote`** (pushed). `main` does not have it y
 5. Inside it, build the `simulation` package and launch `nav.launch.py` and `person_walker` ("How to run"). The launch output must show a `[calibrate_base] mobile_base_controller: ...` line.
 6. Check: `python3 /root/exchange/exchange/simulation/tools/nav_round_trip.py` should give 4/4 `SUCCEEDED`. `tools/odom_check.py` should show odometry within about 2 % of ground truth (if not, the calibration did not run).
 
-On the 4-core laptop without GPU the simulation ran at about 0.4× real time with Gazebo, RViz and MoveIt open; a faster PC should get closer to 1×.
+On Windows, clone and run inside WSL2 and check the clock first: see "Windows with WSL2" under "How to run".
+
+On the 4-core laptop without GPU the simulation ran at about 0.4× real time with Gazebo, RViz and MoveIt open; on a 48-core PC under WSL2 (also software rendering) at about 0.78×.
 
 **Next steps, in order**
-1. Make Nav2 stop on the approach poses: in `exchange/simulation/config/nav2_params_scan_raw.yaml`, set `xy_goal_tolerance` to about 0.08 in both `general_goal_checker` and `FollowPath` (they must match), and `yaw_goal_tolerance` to about 0.1. Re-run `tools/nav_round_trip.py`.
-2. Update `PROJECT_PROPOSAL.md`: the map is generated from the world, not built with `slam_toolbox` (§3.4, §5.2, §9). Add the odometry calibration and the waiting walker to the stated simplifications.
-3. MoveIt reach and grasp from the table and counter approach poses, then the `RosRobot` backend and the ROS node (step 11).
-4. The rest is under "Open points".
+1. Update `PROJECT_PROPOSAL.md`: the map is generated from the world, not built with `slam_toolbox` (§3.4, §5.2, §9). Add the odometry calibration and the waiting walker to the stated simplifications.
+2. MoveIt reach and grasp from the table and counter approach poses, checked from where the robot actually stops (up to about 30 cm off at the counter), then the `RosRobot` backend and the ROS node (step 11).
+3. The rest is under "Open points".
 
 When the branch is reviewed, merge `sim-world-remote` into `main`.
 
@@ -55,6 +57,31 @@ ros2 run simulation person_walker                      # in a second shell: dock
 ```
 
 `world_name:=home` must resolve to our world: the package registers itself as `pal_gazebo_worlds_private`, which `pal_gazebo` searches first. PAL ships its own `home.world`, so if the `simulation` package is not built and sourced, PAL's flat loads instead.
+
+Check that Nav2 is up: the launch output must show `Managed nodes are active` twice (localization and navigation), about 15–30 s after the start. Under heavy load (seen on WSL with software rendering, 2 launches out of 3) a node logs `failed to send response to /<node>/change_state (timeout)`, and the lifecycle manager that called it waits forever. The node did change state; only the reply was lost. Bring the remaining nodes up by hand (for the localization manager the nodes are `map_server amcl`):
+
+```bash
+N="controller_server smoother_server planner_server behavior_server bt_navigator waypoint_follower velocity_smoother"
+for t in configure activate; do for n in $N; do timeout 20 ros2 lifecycle set /$n $t; done; done
+for n in $N; do echo "$n: $(timeout 15 ros2 lifecycle get /$n)"; done   # all must say active; repeat for any that does not
+```
+
+### Windows with WSL2 (checked 2 December 2026)
+
+Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 cores, no GPU used.
+
+- **Clone inside WSL** (`~/`, with WSL's git), not under `/mnt/c` and not a Windows checkout: Windows git turns the line endings into CRLF, which breaks `calibrate_base.sh` and the entrypoints. `file start_tiago_cpu.sh` must not say `CRLF`.
+- **Docker:** Docker Desktop with WSL integration works as is (`docker` inside WSL talks to it). The image is 6.2 GB and took about 9 min to build.
+- **Memory:** Gazebo + MoveIt + Nav2 want 8 GB or more. Check `free -g` inside WSL; if it shows less, set `memory=` in `%UserProfile%\.wslconfig` and run `wsl --shutdown`.
+- **Tests:** Ubuntu 24.04 has Python 3.12 and no `python3.10`, and `venv` needs sudo to install. Without sudo, make the env with conda: `conda create -y -p .venv python=3.10 pip`, then the `pip install` and `pytest` lines above.
+- **GUI:** `start_tiago_cpu.sh` works unchanged. WSLg provides `DISPLAY=:0` and `/tmp/.X11-unix`, so the Gazebo and RViz windows open (their title says `[WARN:COPY MODE]`, harmless). No `xhost` and no `/mnt/wslg` mount needed.
+- **Clock (important):** the Windows clock must be right. WSL takes its clock from Windows, and Ubuntu's `systemd-timesyncd` sets it from NTP, so if Windows is off, the WSL clock jumps back and forth by the difference every ~30 s. Gazebo paces its steps on the wall clock: each backward jump freezes the simulation for that long, and `calibrate_base.sh` fails with "Switch controller timed out". Here Windows was 11 min slow and its time service could not sync (the network blocks NTP replies to port 123). Check the offset with `w32tm /stripchart /computer:time.windows.com /samples:3 /dataonly`, and correct it from an admin PowerShell (safe to repeat):
+  ```powershell
+  $o = [double]((w32tm /stripchart /computer:time.windows.com /samples:1 /dataonly)[-1] -split ', ')[1].TrimEnd('s'); "offset $o s"; Set-Date (Get-Date).AddSeconds($o)
+  ```
+  Without a working sync, Windows will drift again. To stop the jumps for good, turn off timesyncd in WSL (no sudo password needed): `wsl -d Ubuntu-24.04 -u root -- systemctl disable --now systemd-timesyncd`. WSL then simply follows Windows.
+- `gz stats` prints nothing under `timeout` or into a pipe (it buffers): use `gz stats -d 10`.
+- Real-time factor with `start_tiago_cpu.sh` (Gazebo window, RViz, MoveIt and Nav2, all in software rendering): 0.79 idle, 0.78 while navigating. `start_tiago.sh` (GPU) not tried on WSL yet.
 
 ## Status
 
@@ -168,6 +195,17 @@ The TIAGo image was built and run on a Linux amd64 laptop (4 cores, no GPU, soft
 | Nav2 round trip, uncalibrated, walker walking | AMCL lost (3.4 m off): the walker walked through the robot and shoved it. Fixed in `person_walker` |
 | Nav2 round trip, calibrated, walker walking (`tools/nav_round_trip.py`) | 4/4 goals reached (dock → table 83 s, → counter 90 s, → armchair 130 s, → dock 45 s of simulated time). The walker waited for the robot 3 times and never touched it (closest 0.70 m, centre to centre). AMCL within 4–26 cm of ground truth. The robot stops 17–42 cm and up to 17° from the approach poses: Nav2's goal tolerance (0.25 m, 0.25 rad) plus the localization error |
 
+## Runtime check on Windows with WSL2 (2 December 2026)
+
+Same image, run with `start_tiago_cpu.sh` on a 48-core PC under WSL2 (software rendering, no GPU): real-time factor 0.78 with Gazebo's window, RViz, MoveIt and Nav2.
+
+| Check | Result |
+|---|---|
+| Wheel odometry, calibrated (`tools/odom_check.py`) | Rotation 2.4–3.2 % under ground truth, distance within 0.1–0.6 % |
+| Nav2 round trip, goal tolerance 0.25 m / 0.25 rad, walker walking | 4/4 goals reached (table 22 s, counter 20 s, armchair 48 s, dock 16 s of simulated time). The robot stops 25–46 cm and up to 20° from the approach poses; AMCL within 7–32 cm of ground truth. The walker waited 11 times, closest 0.78 m |
+| Nav2 round trip, goal tolerance 0.08 m / 0.1 rad, walker walking | 4/4 goals reached (table 27 s, counter 74 s, armchair 151 s, dock 85 s). Goal error: table 16 cm / 3°, counter 33 cm / 4°, armchair 20 cm / 4°, dock 9 cm / 7°. AMCL error at the same moments: 9, 35, 15, 3 cm. The robot now stops where AMCL places the goal, so what is left is the localization error, largest at the counter (28–35 cm in both runs). The legs take longer (337 s against 105 s in total); the armchair leg came close to the script's 180 s timeout. The walker waited 3 times, closest 0.92 m |
+| Nav2 bring-up | Hung in 2 of 3 launches on a lost `change_state` reply (see "How to run"); brought up by hand |
+
 Not checked yet: MoveIt reach from the approach poses, grasping. MoveIt logs an error at start for the CHOMP planner, which is not installed (OMPL, the default, loads).
 
 ## Decisions taken (and why)
@@ -190,11 +228,13 @@ Not checked yet: MoveIt reach from the approach poses, grasping. MoveIt logs an 
 | Map generated from the world instead of SLAM | The world is known exactly; SLAM maps had phantom walls because of the base's slip. The SLAM attempt goes in the report's "harder than expected" |
 | Whole table top occupied in the map | The laser sees only the legs; Nav2 would plan under the table, where the torso hits it |
 | Calibrate the simulated base's odometry | Uncalibrated, Nav2 stopped 30–50 cm and up to 25° from the approach poses, too far for MoveIt to reach the objects |
+| Nav2 goal tolerance 0.08 m / 0.1 rad, the same `xy_goal_tolerance` in `general_goal_checker` and `FollowPath` | At 0.25 m / 0.25 rad the robot stopped up to 46 cm and 20° from the approach poses. If the two tolerances differ, DWB rotates in place without getting closer |
 
 ## Open points
 
-- **Highest priority:** make Nav2 stop on the approach poses. In `config/nav2_params_scan_raw.yaml`, lower `xy_goal_tolerance` (both `general_goal_checker` and `FollowPath`, which must match, or DWB rotates in place without getting closer) from 0.25 to about 0.08, and `yaw_goal_tolerance` from 0.25 to about 0.1. Check with `tools/nav_round_trip.py`.
-- Then MoveIt reach and grasp from the table and counter approach poses (`plan_pick`, attachment), then the `RosRobot` backend.
+- **Highest priority:** MoveIt reach and grasp from the table and counter approach poses (`plan_pick`, attachment), then the `RosRobot` backend.
+- AMCL is 28–35 cm off at the kitchen counter (both WSL runs), and with the lower goal tolerance this is now most of the goal error there. Check whether the arm reaches the counter objects from where the robot stops; if not, look at AMCL near the counter (laser model, particles) or add a final alignment step.
+- Nav2's bring-up can hang on a lost service reply (see "How to run"). Possible fixes: start the lifecycle managers with `autostart: False` and trigger the start-up a few seconds later, when discovery has settled; switch to Cyclone DDS (installed in the image); or use the GPU to lower the CPU load.
 - `PROJECT_PROPOSAL.md` still says the map is built with `slam_toolbox` (§3.4, §5.2, §9): update it to the generated map.
 - Nav2's `robot_radius` is 0.22 m, TIAGo's base is 0.27 m: consider a footprint or a larger radius if the robot brushes the door or the furniture.
 - The world name `home` clashes with PAL's `home.world` (see How to run); renaming ours would remove the trap.
