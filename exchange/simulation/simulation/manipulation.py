@@ -508,7 +508,26 @@ class Manipulator:
             whys.append(why)
         if m is None:
             return step(f"carry ({'; further out: '.join(whys)})", False)
-        return self._run(m.trajectories, "carry", step)
+        if not self._run(m.trajectories, "carry", step):
+            return False
+        self._raise_for_driving(step)
+        return True
+
+    def _raise_for_driving(self, step: Step) -> None:
+        """Raise the carried object until its lowest point is at targets.CARRY_CLEAR: with the torso first,
+        which lifts it straight up without moving the wrist (the carry spots that leave wrist room are low,
+        0.95-1.05 m), then with the arm. As far as it goes: a lower object is carried all the same."""
+        obj = self.held[0]
+        pose, parts = self.gz[obj], self.models[obj][1]
+        need = targets.CARRY_CLEAR - (pose.position[2] + min(p.offset[2] - p.height / 2 for p in parts))
+        if need < 0.01:
+            return
+        got = self.arm.up(self.arm.state(gripper=None), need, at_least=0.01)
+        if got is None:
+            step("up for driving", False)
+            return
+        trajs, went = got
+        step(f"up {went * 100:.0f} cm for driving", all(self.arm.execute(t) for t in trajs))
 
     def plan_place(self, target: str) -> tuple[Motion | None, str]:
         """Where and how to put the held object down on `target` (a table, the counter, the tray): a free

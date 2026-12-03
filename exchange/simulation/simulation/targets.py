@@ -48,6 +48,11 @@ CARRY = ((0.35, 0.35, 1.05), (0.45, 0.20, 1.05), (0.35, 0.35, 0.95), (0.45, 0.35
 # m: the carry spots this near the robot's centre are tried first. Carried 0.55 m out, straight ahead,
 # the mug was struck while the robot drove up to the counter, and the base was spun round 130 deg.
 CARRY_NEAR = 0.5
+# m, the lowest point of a carried object once it is at the carry spot and raised for driving. Turning
+# at the counter, the robot sweeps the object over the counter's front, where the tray stands: carried
+# at 0.95 m, the mug pushed the tray 14 cm along the counter. 1.08 m is the teapot on the tray (with the
+# lid's knob); 2 cm more, and 1 cm for the object hanging low in the gripper.
+CARRY_CLEAR = 1.11
 TURNS = (0, 15, -15, 30, -30, 45, -45, 60, -60, 90, -90, 180)  # deg
 STRAIGHT_SLACK = (math.radians(20), 0.04)  # rad, m: a straight path may turn and move the gripper this
                                            # much more than the straight lines it follows

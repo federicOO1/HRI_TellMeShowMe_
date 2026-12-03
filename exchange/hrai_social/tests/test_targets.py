@@ -239,10 +239,22 @@ def test_a_grasp_with_the_wrist_at_its_limit_comes_last():
     assert t.wrist_room({"arm_5_joint": -0.286, "arm_6_joint": 0.1, "arm_7_joint": 1.0}) < t.WRIST_ROOM   # lined up
 
 
-def test_carried_objects_are_above_the_counter_and_close_to_the_base(scene):
-    world, _ = scene
+def test_carried_objects_are_raised_over_the_counter_load_and_stay_close_to_the_base(scene):
+    """Turning at the counter, the robot sweeps the carried object over the counter's front, where the
+    tray stands with the mug and the teapot on it (in Gazebo, carried at 0.95 m, the mug pushed the tray
+    14 cm). The object hangs up to 1 cm low in the gripper."""
+    world, models = scene
+    height = lambda name: max(p.offset[2] + p.height / 2 for p in models[name][1])  # noqa: E731
+    tray_pose, tray_parts = models["tray"]
+    floor = tray_pose.position[2] + t.surface_top(tray_parts)
+    on_tray = floor + max(height(o) for o in ("blue_mug", "red_mug", "teapot", "bowl"))
+    on_counter = [models[n][0].position[2] + height(n) for n, o in world.objects.items()
+                  if o.location == "kitchen_counter"]
+    load = max([on_tray] + on_counter)
+    assert load == pytest.approx(1.08)                 # the teapot on the tray, with the lid's knob
+    assert t.CARRY_CLEAR - 0.01 >= load + 0.02         # how high a carried object is raised for driving
     robot = robot_at(world, "kitchen_table")
-    for x, y, z in t.carry_spots(robot):
+    for x, y, z in t.carry_spots(robot):               # where it goes first (the wrist has room there)
         assert z > 0.9 + 0.02
         assert math.hypot(x - robot.position[0], y - robot.position[1]) <= 0.6
 
