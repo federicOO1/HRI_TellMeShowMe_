@@ -137,8 +137,12 @@ class RosRobot(RobotAPI):
         if self._world.holding is None and not self.man.tuck():
             self._log(f"navigate_to {place}: arm not tucked")
             return ActionResult(False, "my arm is not folded")
+        return self._drive(place)
+
+    def _drive(self, place: str) -> ActionResult:
+        """Nav2 to the approach pose of `place`, checked against where Gazebo has the robot."""
         self.head.ahead()
-        x, y, yaw = pose
+        x, y, yaw = self._world.places[place].pose
         goal = PoseStamped()
         goal.header.frame_id = FRAME
         goal.header.stamp = self.node.get_clock().now().to_msg()
@@ -257,6 +261,14 @@ class RosRobot(RobotAPI):
             if "released ok" in steps:
                 self._world.obj(plan.obj).location = plan.target
                 self._world.holding = None
+                # The object is down and the gripper clear: if only the fold failed (the counter in
+                # the way of the folding arm), fold after stepping back, then drive back to the
+                # approach pose, where the next step expects the robot. The place is done either way.
+                if not ok and not self.man.stuck:
+                    place = self._world.robot_place
+                    if steps("step back and tuck", self._step_back_and_tuck()) and place is not None:
+                        steps(f"back to the {place}", self._drive(place).success)
+                    ok = True
         else:
             raise PlanningError(f"cannot execute plan of kind {plan.kind.value}")
         self.clear_preview()
