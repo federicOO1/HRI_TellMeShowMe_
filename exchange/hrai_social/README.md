@@ -15,6 +15,7 @@ Social layer of the "Tell Me, Show Me" TIAGo home assistant. Pure Python core (n
 | `memory/` | SQLite: user profiles with trust log, episodes, taught procedures, snapshots |
 | `preview/` | Gating, narration, consent and re-plan (`PreviewManager`) |
 | `demo.py` | Scripted interactions with the robot's inner state |
+| `tablet/` | The robot's tablet: talk to the robot live, with a user view, an inner-state view and a voice |
 | `coaching/` | Teaching routines step by step (lessons, recording, recall, permissions) |
 
 ## Local setup (macOS / Linux)
@@ -31,3 +32,43 @@ python3.10 -m venv .venv
 `tests/test_home_world.py` also checks `../simulation/worlds/home.world` against `scenario.py`.
 
 Inside the ROS 2 container the same package builds with `colcon build --packages-select hrai_social`.
+
+## The tablet (talk to the robot)
+
+In simulation nobody speaks to the robot, so the tablet stands in for its microphone,
+speaker and torso tablet. You type what a person says and choose who says it, and the
+robot answers (also aloud). It has two views:
+
+- **tablet view**: what a person would see: the robot's words, the preview card with
+  `[ yes ] [ no ] [ stop ]`, the question with its options;
+- **inner view**: what the robot thought: speaker, resolved reference, rule-layer
+  decision, gate, trust, what it learned, world state. This is material for the report
+  (§6.2), not for Nonna.
+
+```bash
+.venv/bin/python -m hrai_social.tablet                          # both views, voice on
+.venv/bin/python -m hrai_social.tablet --view tablet            # user view only...
+.venv/bin/python -m hrai_social.tablet inner                    # ...and the inner view live, in a 2nd terminal
+.venv/bin/python -m hrai_social.tablet --script scripts/video_demo.txt --pace 1   # replay the video script
+```
+
+Inside, type a sentence to say it as the current speaker. Commands stand in for the
+perception the simulation does not have:
+
+| Command | Effect |
+|---|---|
+| `@luca Give me the bowl` | Luca says it (this line only) |
+| `/as nonna` | From now on Nonna speaks |
+| `/unsure [names]` | The next line comes from a voice the robot cannot tell apart |
+| `/point red_mug` | The speaker points at an object while saying the next line |
+| `/time 16:30` | Set the clock (the tea-time rule depends on it) |
+| `/move luca armchair` | A person moves |
+| `/where`, `/who`, `/memory nonna` | World, people, what the robot knows about someone |
+| `/reset`, `/voice on/off`, `/help`, `/quit` | |
+
+Options: `--voice auto|say|piper|espeak|off` (auto: Piper if `$PIPER_MODEL` is set, else
+macOS `say`, else espeak), `--db FILE` to keep the memory between sessions, `--log DIR`
+(default `runs/latest`: `turns.jsonl` with every turn, `memory_snapshot.json` at the end),
+`--robot mock` (today; `ros` once `RosRobot` exists).
+
+`scripts/video_demo.txt` is the script of the video: interactions 1–5 in order.
