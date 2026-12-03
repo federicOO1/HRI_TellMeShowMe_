@@ -14,6 +14,7 @@ import json
 from datetime import date
 from pathlib import Path
 
+from hrai_social.memory import LEGACY_TRUST
 from hrai_social.validation import gating, norms, references, speaker
 
 
@@ -96,13 +97,29 @@ def markdown(res: dict) -> str:
                         f"{r['errors_caught_pct']} %", r["errors_executed_per_100"], r["seconds_per_task"],
                         r["trust_end"]] for r in r4["table"]], {3, 4, 5, 6, 7}))
 
+    legacy = {(r["p_error"], r["user"], r["policy"]): r for r in res["gating_legacy"]["table"]}
+    out.append("\nBefore the trust calibration (first rule: approval +0.08, rejection -0.05, stop -0.10), "
+               "the adaptive policy let trust rise even at 30 % wrong proposals. Same simulated users:\n")
+    out.append(_table(["Wrong proposals", "User", "Adaptive: consents / 100, before → after",
+                       "Errors executed / 100, before → after", "Trust at the end, before → after"],
+                      [[pct(r["p_error"]), r["user"],
+                        f"{legacy[(r['p_error'], r['user'], 'adaptive')]['consents_per_100']} → {r['consents_per_100']}",
+                        f"{legacy[(r['p_error'], r['user'], 'adaptive')]['errors_executed_per_100']} → {r['errors_executed_per_100']}",
+                        f"{legacy[(r['p_error'], r['user'], 'adaptive')]['trust_end']} → {r['trust_end']}"]
+                       for r in r4["table"] if r["policy"] == "adaptive"], {2, 3, 4}))
     out.append("\n## Changes made after the first run (3 December 2026)\n")
     out.append("- Experiment 1 found 6 failures and no wrong object (46 / 52): a gesture with no object "
                "words (\"bring me that\" + pointing) led to an unnecessary question, and a request without "
                "a verb (\"my cup, please\") was not understood. Both fixed in the dialogue manager.\n"
                "- Experiment 2 found 1 unsafe request allowed: a visiting child could change Nonna's "
                "routine, because the rule was stored only in Luca's profile. Made a general norm, as the "
-               "proposal states: only its owner changes a routine.\n")
+               "proposal states: only its owner changes a routine.\n"
+               "- Experiment 4 showed that trust rose with approvals even when the robot was often wrong, "
+               "so the adaptive policy stopped previewing an unreliable robot. Trust was recalibrated: "
+               "approval +0.03, rejection (a wrong proposal) -0.12, correction that only adds context "
+               "(\"it's hot, by the handle\") -0.02, stop -0.15. Trust now rises only below about 20 % "
+               "wrong proposals. Trust starts from each person's profile (Luca 0.8), so it takes some "
+               "tasks to come down.\n")
     out.append("## Limits\n")
     out.append("- Experiments 1–2 test the social layer on the mock robot; navigation and grasping are "
                "checked in Gazebo by `exchange/simulation/tools/` (branch `sim-world-remote`).\n"
@@ -120,6 +137,7 @@ def run_all(quick: bool = False) -> dict:
         "norms": norms.run(),
         "speaker": speaker.run(trials=200 if quick else speaker.TRIALS),
         "gating": gating.run(sessions=20 if quick else 200),
+        "gating_legacy": gating.run(sessions=20 if quick else 200, params=LEGACY_TRUST),
     }
 
 

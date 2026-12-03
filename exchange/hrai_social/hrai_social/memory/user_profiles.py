@@ -19,7 +19,8 @@ from hrai_social.models import Expertise, User, Verbosity
 
 class TrustEvent(str, Enum):
     APPROVAL = "approval"            # user approved a preview
-    REJECTION = "rejection"          # user rejected a preview
+    REJECTION = "rejection"          # user rejected a preview: the proposal was wrong
+    CORRECTION = "correction"        # user added context ("it's hot, by the handle"): not a robot error
     INTERRUPTION = "interruption"    # user said stop / wait during execution
     MORE_AUTONOMY = "more_autonomy"  # "you can just do it"
     LESS_AUTONOMY = "less_autonomy"  # "always ask me first"
@@ -27,22 +28,35 @@ class TrustEvent(str, Enum):
 
 @dataclass(frozen=True)
 class TrustParams:
-    # An approval weighs a bit more than a rejection: a rejection caught by the preview
-    # followed by an approved re-plan is a success of the preview, so trust rises slightly
-    # (interaction 2). Explicit statements move trust across a gating threshold at once.
-    approval: float = 0.08
-    rejection: float = 0.05
-    interruption: float = 0.10
+    """Calibrated so that trust follows the robot's reliability (validation experiment 4).
+
+    An error weighs four times an approval: trust rises only while the robot is wrong in
+    less than about one proposal in five (0.03 x 0.8 = 0.12 x 0.2), and falls below that,
+    so the previews come back when the robot becomes unreliable. A correction that only
+    adds context ("it's hot, take it by the handle") is not a robot error and costs little:
+    in interaction 2, correction then approval leaves Nonna's trust slightly higher.
+    Explicit statements move trust across a gating threshold at once.
+    The first version (approval +0.08, rejection -0.05, interruption -0.10) let trust rise
+    at a 30 % error rate; it is kept as LEGACY_TRUST for the comparison in the report.
+    """
+    approval: float = 0.03
+    rejection: float = 0.12
+    correction: float = 0.02
+    interruption: float = 0.15
     explicit: float = 0.30
 
     def delta(self, event: TrustEvent) -> float:
         return {
             TrustEvent.APPROVAL: self.approval,
             TrustEvent.REJECTION: -self.rejection,
+            TrustEvent.CORRECTION: -self.correction,
             TrustEvent.INTERRUPTION: -self.interruption,
             TrustEvent.MORE_AUTONOMY: self.explicit,
             TrustEvent.LESS_AUTONOMY: -self.explicit,
         }[event]
+
+
+LEGACY_TRUST = TrustParams(approval=0.08, rejection=0.05, correction=0.05, interruption=0.10)
 
 
 @dataclass(frozen=True)

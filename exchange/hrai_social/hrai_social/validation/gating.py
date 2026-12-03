@@ -8,8 +8,9 @@ user's current trust; the simulated user then reacts:
 - after a preview (ASK) the user catches a wrong proposal with probability p_catch_preview
   and wrongly rejects a correct one with probability 0.05;
 - after a narration only, the user says "stop" in time with probability p_catch_narration;
-- trust follows the memory's TrustParams: approval +0.08, rejection -0.05, stop -0.10,
-  and an error that gets executed -0.10.
+- trust follows the memory's TrustParams (approval, rejection, stop),
+  and an executed error (the person complains) as a stop; the values are the memory's
+  TrustParams, so the same run compares the calibrated rule with the first one (LEGACY_TRUST).
 
 Policies: always ask, adaptive (ours), never ask. Time is a simple model: 20 s per task,
 +6 s per consent asked, +45 s to undo an executed error.
@@ -45,9 +46,9 @@ USERS = (SimUser(NONNA, p_catch_preview=0.90, p_catch_narration=0.20),
 
 
 def _session(sim: SimUser, policy: GatingPolicy, rng: random.Random, tasks: int,
-             p_error: float) -> dict:
+             p_error: float, params: TrustParams) -> dict:
     users, world = build_users(), build_world()
-    user, params = users[sim.user_id], TrustParams()
+    user = users[sim.user_id]
     s = {"tasks": tasks, "errors": 0, "errors_caught": 0, "errors_executed": 0, "consents": 0,
          "false_rejections": 0, "time_s": 0.0, "trust_end": 0.0}
     for _ in range(tasks):
@@ -82,7 +83,8 @@ def _session(sim: SimUser, policy: GatingPolicy, rng: random.Random, tasks: int,
     return s
 
 
-def run(sessions: int = 200, tasks: int = 20, seed: int = 11) -> dict:
+def run(sessions: int = 200, tasks: int = 20, seed: int = 11,
+        params: TrustParams = TrustParams()) -> dict:
     rng = random.Random(seed)
     table = []
     for p_error in P_ERRORS:
@@ -90,7 +92,7 @@ def run(sessions: int = 200, tasks: int = 20, seed: int = 11) -> dict:
             for policy in (GatingPolicy.ALWAYS, GatingPolicy.ADAPTIVE, GatingPolicy.NEVER):
                 tot: dict[str, float] = {}
                 for _ in range(sessions):
-                    for k, v in _session(sim, policy, rng, tasks, p_error).items():
+                    for k, v in _session(sim, policy, rng, tasks, p_error, params).items():
                         tot[k] = tot.get(k, 0.0) + v
                 n = sessions * tasks
                 table.append({
