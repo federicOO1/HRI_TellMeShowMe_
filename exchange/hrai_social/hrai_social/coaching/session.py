@@ -38,6 +38,16 @@ class CoachingSession:
     steps: list[Step] = field(default_factory=list)
     last: Instruction | None = None
 
+    def holding(self) -> str | None:
+        """What the robot holds at the end of the steps recorded so far."""
+        held = None
+        for s in self.steps:
+            if s.type is ActionType.PICK:
+                held = s.obj
+            elif s.type in (ActionType.PLACE, ActionType.HANDOVER):
+                held = None
+        return held
+
 
 def routine_name(utterance: str, author: User, users: dict[str, User]) -> tuple[str, str, list[str]]:
     """(name, owner, aliases) from "let me teach you Nonna's tea"."""
@@ -121,6 +131,23 @@ def to_actions(instr: Instruction, session: CoachingSession, world: WorldState, 
 
 def as_steps(actions: list[Action]) -> list[Step]:
     return [Step(a.type, obj=a.obj, target=a.target, recipient=a.recipient) for a in actions]
+
+
+def record(session: CoachingSession, actions: list[Action]) -> list[Step]:
+    """Add the steps of an instruction the robot has just carried out; returns them.
+
+    An instruction can use an object the robot was already holding: picked up in a step
+    that failed afterwards (the tray picked up, then no room on the table) or before the
+    lesson. A routine is recalled with empty hands, so its pick goes in front.
+    """
+    steps = as_steps(actions)
+    use = next((s for s in steps if s.type is not ActionType.NAVIGATE), None)
+    if (use is not None and use.type in (ActionType.PLACE, ActionType.HANDOVER)
+            and use.obj != session.holding()):
+        for_whom = session.owner if session.owner != session.author else None
+        steps.insert(steps.index(use), Step(ActionType.PICK, obj=use.obj, recipient=for_whom))
+    session.steps.extend(steps)
+    return steps
 
 
 def summary(steps: list[Step], users: dict[str, User]) -> str:

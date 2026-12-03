@@ -301,11 +301,13 @@ class DialogueManager:
         self.coaching_step = None
         user = self.memory.profiles.get(session.author)
         if success:
-            session.steps.extend(coaching.as_steps(actions))
+            steps = coaching.record(session, actions)
             text = ("Got it." if user.verbosity is Verbosity.LOW
                     else f"Got it, that's step {len(session.steps)}.")
             if reply is not None:
-                reply.events.append(f"recorded {len(actions)} action(s), {len(session.steps)} in total")
+                if len(steps) > len(actions):
+                    reply.events.append(f"recorded the pick of the {steps[0].obj}, already in hand")
+                reply.events.append(f"recorded {len(steps)} action(s), {len(session.steps)} in total")
         else:
             text = "I didn't record that step."
         if reply is not None:

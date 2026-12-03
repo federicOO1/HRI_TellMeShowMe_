@@ -5,7 +5,7 @@ import pytest
 from hrai_social.coaching import InstrKind, parse_instruction, routine_name, summary
 from hrai_social.knowledge import RuleLayer
 from hrai_social.memory import Memory, Procedure, Step
-from hrai_social.models import ActionType, Outcome
+from hrai_social.models import ActionResult, ActionType, Outcome
 from hrai_social.reasoning import DialogueManager, State
 from hrai_social.robot_api import MockRobot
 from hrai_social.scenario import TEA_PROCEDURE, build_norms, build_users, build_world
@@ -129,6 +129,35 @@ def test_failed_step_is_not_recorded(dm, robot, memory):
     assert "didn't record" in reply.said[-1]
     reply = dm.hear("Put the tray on the table", "luca")
     assert dm.coaching.steps and reply.said[-1].startswith("Got it")
+
+
+def test_a_step_with_the_object_still_in_hand_records_its_pick(dm, robot, memory, rules):
+    """As in Gazebo: no room on the table, so the tray stays in hand and goes to Nonna."""
+    execute = robot.execute
+
+    def no_room(plan):
+        if plan.kind is ActionType.PLACE:
+            return ActionResult(False, "no free spot on the table")
+        return execute(plan)
+
+    robot.execute = no_room
+    dm.hear("Let me teach you Nonna's tea", "luca")
+    assert "didn't record" in dm.hear("Put the tray on the table", "luca").said[-1]
+    assert robot.world.holding == "tray" and dm.coaching.steps == []
+    robot.execute = execute
+    reply = dm.hear("Bring the tray to Nonna", "luca")
+    assert "recorded the pick of the tray, already in hand" in reply.events
+    dm.hear("That's it", "luca")
+    proc = memory.procedures.get(TEA_PROCEDURE)
+    assert [(s.type, s.obj) for s in proc.steps] == [(ActionType.PICK, "tray"),
+                                                      (ActionType.HANDOVER, "tray")]
+    world = build_world()
+    world.clock = time(16, 30)
+    robot = MockRobot(world, seed=0)
+    dm2 = DialogueManager(robot, memory, rules)
+    dm2.hear("The usual tea, please", "nonna")
+    dm2.hear("yes", "nonna")
+    assert robot.world.obj("tray").location == "nonna"
 
 
 def test_rejected_step_is_not_recorded(dm, memory):
