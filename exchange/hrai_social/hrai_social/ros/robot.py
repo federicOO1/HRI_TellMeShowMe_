@@ -6,7 +6,10 @@ where each object is (on a place, on the tray, in the gripper, with a person), w
 Poses come from Gazebo (ground-truth perception, a stated simplification).
 
 What the robot shows and says goes out on topics, for RViz and the tablet:
-  /hri/preview        moveit_msgs/DisplayTrajectory   the planned arm motion, before it is approved
+  /hri/preview_state  moveit_msgs/DisplayRobotState   the planned arm motion, before it is approved, played
+                                                      in a loop (RViz display "Preview")
+  /hri/preview        moveit_msgs/DisplayTrajectory   the same motion, once (MoveIt's Trajectory display
+                                                      draws it where the robot was when RViz started)
   /hri/markers        visualization_msgs/MarkerArray  the plan's sentence, the gripper's path, where the
                                                       object will be put down
   /hri/robot_says     std_msgs/String (JSON {"to", "text"})
@@ -14,12 +17,13 @@ What the robot shows and says goes out on topics, for RViz and the tablet:
 """
 from __future__ import annotations
 
+import copy
 import json
 import math
 import time
 
 from geometry_msgs.msg import Point, PoseStamped
-from moveit_msgs.msg import DisplayTrajectory
+from moveit_msgs.msg import DisplayRobotState, DisplayTrajectory
 from nav2_simple_commander.robot_navigator import BasicNavigator, TaskResult
 from std_msgs.msg import ColorRGBA, String
 from visualization_msgs.msg import Marker, MarkerArray
@@ -45,6 +49,8 @@ BACK_OFF = 0.15       # m, the base backs off this much when the arm cannot get 
 LEAVE = 0.2           # m, the robot steps back this much from a table or the counter before driving off
 NAV_TIMEOUT = 240.0   # s
 FRAME = "map"         # the map frame is the world frame (the robot starts at the origin)
+PREVIEW_FRAMES = 40   # robot states in one loop of the preview, 0.1 s each
+PREVIEW_HOLD = 10     # times the last one is shown before the loop starts again
 
 
 class RosRobot(RobotAPI):
@@ -57,6 +63,10 @@ class RosRobot(RobotAPI):
         self._notes = self.node.create_publisher(String, "/hri/notifications", 10)
         self._preview = self.node.create_publisher(DisplayTrajectory, "/hri/preview", 10)
         self._markers = self.node.create_publisher(MarkerArray, "/hri/markers", 10)
+        self._preview_state = self.node.create_publisher(DisplayRobotState, "/hri/preview_state", 10)
+        self._frames: list[DisplayRobotState] = []
+        self._frame = 0
+        self.node.create_timer(0.1, self._play_preview)
         self.spoken: list[tuple[str | None, str]] = []
         self.notifications: list[tuple[str, str]] = []
         self.log: list[str] = []
@@ -236,12 +246,45 @@ class RosRobot(RobotAPI):
             d.trajectory_start = start
             d.trajectory = list(m.trajectories)
             self._preview.publish(d)
+            self._frames, self._frame = self._preview_frames(start, m.trajectories), 0
         self._markers.publish(self._plan_markers(plan, m))
 
     def clear_preview(self) -> None:
         arr = MarkerArray()
         arr.markers.append(Marker(action=Marker.DELETEALL))
         self._markers.publish(arr)
+        if self._frames:
+            self._preview_state.publish(DisplayRobotState(state=self._frames[-1].state, hide=True))
+        self._frames = []
+
+    @staticmethod
+    def _preview_frames(start, trajectories) -> list[DisplayRobotState]:
+        """The planned motion as robot states, for RViz's RobotState display. MoveIt's Trajectory display
+        places the robot's root (base_footprint, there is no virtual joint) in the map once, when RViz
+        starts: the motion was drawn on the dock wherever the robot was. The RobotState display places it
+        on every frame."""
+        names = list(start.joint_state.name)
+        index = {n: i for i, n in enumerate(names)}
+        pos = list(start.joint_state.position)
+        points = [(t.joint_trajectory.joint_names, p.positions)
+                  for t in trajectories for p in t.joint_trajectory.points]
+        every = max(1, len(points) // PREVIEW_FRAMES)
+        frames = []
+        for i, (joints, values) in enumerate(points):
+            for n, v in zip(joints, values):     # every point, so a short trajectory (the torso) counts
+                if n in index:
+                    pos[index[n]] = v
+            if i % every == 0 or i == len(points) - 1:
+                state = copy.deepcopy(start)
+                state.joint_state.position = list(pos)
+                frames.append(DisplayRobotState(state=state))
+        return frames + frames[-1:] * PREVIEW_HOLD
+
+    def _play_preview(self) -> None:
+        """Timer: the next robot state of the preview, in a loop, until it is cleared."""
+        if self._frames:
+            self._preview_state.publish(self._frames[self._frame % len(self._frames)])
+            self._frame += 1
 
     def execute(self, plan: Plan) -> ActionResult:
         m: Motion | None = plan.motion
