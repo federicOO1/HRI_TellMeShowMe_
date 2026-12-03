@@ -13,6 +13,7 @@ from simulation.grasps import Pose, Vec, q_yaw
 from simulation.targets import head_angles
 
 JOINTS = ("head_1_joint", "head_2_joint")
+AHEAD = (0.0, -0.3)   # pan, tilt (rad): where the robot drives, a little down
 
 
 class Head:
@@ -36,4 +37,4 @@ class Head:
 
     def ahead(self, seconds: float = 1.0) -> None:
         """Look where the robot drives: straight ahead, a little down."""
-        self.turn(0.0, -0.3, seconds)
+        self.turn(*AHEAD, seconds)

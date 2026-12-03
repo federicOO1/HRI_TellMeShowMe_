@@ -33,6 +33,8 @@ from hrai_social.robot_api.base import PlanningError, RobotAPI
 from simulation import targets
 from simulation.arm import pose_msg
 from simulation.grasps import Pose, add, q_rotate, q_yaw, wrap
+from simulation.head import AHEAD
+from simulation.head import JOINTS as HEAD_JOINTS
 from simulation.head import Head
 from simulation.manipulation import HEAD_LINK, Manipulator, Motion, Steps
 
@@ -51,6 +53,7 @@ NAV_TIMEOUT = 240.0   # s
 FRAME = "map"         # the map frame is the world frame (the robot starts at the origin)
 PREVIEW_FRAMES = 40   # robot states in one loop of the preview, 0.1 s each
 PREVIEW_HOLD = 10     # times the last one is shown before the loop starts again
+HEAD_SETTLE = 3.0     # s, at most, waiting for the head to get where it was sent (1 s of simulated time)
 
 
 class RosRobot(RobotAPI):
@@ -67,6 +70,7 @@ class RosRobot(RobotAPI):
         self._frames: list[DisplayRobotState] = []
         self._frame = 0
         self.node.create_timer(0.1, self._play_preview)
+        self._gazing: tuple[float, float] | None = None   # where look_at last sent the head (pan, tilt)
         self.spoken: list[tuple[str | None, str]] = []
         self.notifications: list[tuple[str, str]] = []
         self.log: list[str] = []
@@ -91,6 +95,7 @@ class RosRobot(RobotAPI):
         p.pose.orientation.z, p.pose.orientation.w = math.sin(yaw / 2), math.cos(yaw / 2)
         self.node.initial_pose = p
         self.node.waitUntilNav2Active(localizer="amcl")
+        self._head_to(AHEAD)   # a head tilted into the arm's way makes every fold fail
         ok = self.man.reset() if reset else self.man.tuck()
         ok = ok or self._step_back_and_tuck()
         self._world.robot_place = self.where()
@@ -99,6 +104,7 @@ class RosRobot(RobotAPI):
 
     def reset(self, world: WorldState) -> bool:
         """A new symbolic world, and the simulated objects back where the world file has them."""
+        self._head_to(AHEAD)
         ok = self.man.reset() or self._step_back_and_tuck()
         self._world = world
         self._world.robot_place = self.where()
@@ -202,11 +208,13 @@ class RosRobot(RobotAPI):
         grasp = grasp or o.grasps[0]
         if grasp not in o.grasps:
             raise PlanningError(f"the {o.label} cannot be held {APPROACH[grasp]}")
+        gaze = self._look_and_wait(obj)
         motion, why = self.man.plan_pick(obj, grasp.value)
         self._log(f"plan_pick {obj} {grasp.value}: " + (f"{motion.label}, candidate {motion.tried}/{motion.of}, "
                                                          f"{motion.secs:.1f} s" if motion else why))
         if motion is None:
             raise PlanningError(f"I can't reach the {o.label} {APPROACH[grasp]} from here")
+        motion.head = gaze
         approach = APPROACH[grasp]
         return Plan(kind=ActionType.PICK, obj=obj, grasp=grasp, approach=approach,
                     description=f"I'll pick up the {o.label} {approach}.", motion=motion)
@@ -226,12 +234,14 @@ class RosRobot(RobotAPI):
         label = target.replace("_", " ")
         if not self.man.models.get(target, (None, []))[1]:
             raise PlanningError(f"I can't put things on the {label}")
+        gaze = self._look_and_wait(obj)
         n0 = len(self.man.path_log)
         motion, why = self.man.plan_place(target)
         self._log(f"plan_place {obj} on {target}: " + (f"{motion.tried} tried, {motion.secs:.1f} s" if motion else why)
                   + self._paths(n0))
         if motion is None:
             raise PlanningError(f"I can't find a free spot on the {label} that I can reach")
+        motion.head = gaze
         return Plan(kind=ActionType.PLACE, obj=obj, target=target, approach="from above",
                     description=f"I'll put the {o.label} on the {label}.", motion=motion)
 
@@ -293,6 +303,8 @@ class RosRobot(RobotAPI):
         steps = Steps()
         n0 = len(self.man.path_log)
         t0 = time.monotonic()
+        if m.head is not None:   # back where it was planned with: it may have turned to who said "yes"
+            self._head_to(m.head)
         if plan.kind is ActionType.PICK:
             ok = self._pick(m, steps)
             if ok:
@@ -342,7 +354,7 @@ class RosRobot(RobotAPI):
         if self._world.people[person] != self._world.robot_place:
             raise PlanningError(f"{person} is not here")
         self._face(person)
-        self.look_at(person)
+        self._look_and_wait(person)
         n0 = len(self.man.path_log)
         motion, why = self.man.plan_handover(person)
         if motion is None:
@@ -394,9 +406,29 @@ class RosRobot(RobotAPI):
         head = self.man.links.get(HEAD_LINK)
         if point is None or head is None or "tiago" not in self.man.gz:
             return ActionResult(False, f"cannot see the {target}")
-        self.head.look_at(self.man.gz["tiago"], head.position, point)
+        self._gazing = self.head.look_at(self.man.gz["tiago"], head.position, point)
         self._log(f"look_at {target}")
         return ActionResult(True)
+
+    def _look_and_wait(self, target: str) -> tuple[float, float] | None:
+        """Look at `target` before planning an arm motion, and wait until the head is there: the head is in
+        the planning scene. Planned first and looked after, the head tilted down into the arm's way: at the
+        tray's corner `arm_5_link` touched `head_2_link`, and MoveIt then planned no way out from there,
+        so the open gripper stayed at the mug it had put down. Returns the head's pan and tilt."""
+        if not self.look_at(target).success or self._gazing is None:
+            return None
+        self._head_to(self._gazing)
+        return self._gazing
+
+    def _head_to(self, angles: tuple[float, float]) -> None:
+        """Turn the head to (pan, tilt) and wait until it is there, at most HEAD_SETTLE."""
+        self.head.turn(*angles)
+        end = time.monotonic() + HEAD_SETTLE
+        while time.monotonic() < end:
+            self.man.spin(0.1)
+            joints = self.man.arm.joints
+            if all(abs(joints.get(n, math.inf) - a) < 0.02 for n, a in zip(HEAD_JOINTS, angles)):
+                return
 
     def say(self, text: str, to: str | None = None) -> None:
         self.spoken.append((to, text))

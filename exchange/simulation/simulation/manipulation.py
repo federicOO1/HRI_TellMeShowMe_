@@ -99,6 +99,7 @@ class Motion:
     of: int = 0
     planning_time: float = 0.0
     secs: float = 0.0
+    head: tuple[float, float] | None = None   # head pan, tilt it was planned with (the head is in the scene)
 
 
 class Manipulator:
