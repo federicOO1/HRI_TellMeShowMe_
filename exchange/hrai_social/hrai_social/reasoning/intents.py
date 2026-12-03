@@ -59,6 +59,7 @@ _BRING = (r"\b(bring|give|pass|hand|fetch|get|take|porta|portami|portale|portagl
           r"passami|prendi|prendimi)\b")
 _ME = r"\b(me|mi|portami|dammi|passami|prendimi)\b"
 _POSSESSIVE = r"\b(my|mine|mia|mio)\b"
+_POLITE = r"\b(please|per favore|per piacere)\b"
 _DEICTIC = r"\b(that|this|quella|quello|questa|questo|quel)\b"
 _MORE = (r"(you can (just )?do it|don'?t ask|no need to ask|puoi fare da sol|"
          r"non (serve|c'è bisogno di) chiedere|fai pure)")
@@ -120,6 +121,8 @@ def parse(utterance: str, names: dict[str, str], procedure: str | None = None) -
     if signal.kind is SignalKind.REJECT:
         return Intent(IntentKind.NO)
     ref = object_ref(utterance)
+    if ref is not None and re.search(_POLITE, low):  # "My cup, please"
+        return Intent(IntentKind.BRING, obj=ref)
     if ref is not None:  # "the red one" as an answer to a question
         return Intent(IntentKind.UNKNOWN, obj=ref)
     return Intent(IntentKind.UNKNOWN)

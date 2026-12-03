@@ -1,0 +1,226 @@
+"""One tablet session: the household, the robot and the dialogue, driven one line at a time.
+
+A line is either something a person says, or a command for the operator (simulation
+controls that stand in for perception: who is speaking, what they point at, the time):
+
+    Bring me my mug                 the current speaker says it
+    @luca Give me the bowl          Luca says it (one line only)
+    /as nonna                       from now on Nonna speaks
+    /unsure                         the next line comes from a voice the robot can't tell apart
+                                    (default: Nonna or Luca); /unsure luca = only Luca plausible
+    /point red_mug                  the speaker points at the red mug while saying the next line
+    /time 16:30                     set the clock (family rules depend on it)
+    /move luca armchair             a person moves (bystanders, who is near whom)
+    /where  /who  /memory nonna     show the world, the people, what the robot knows
+    /voice on|off   /reset   /help   /quit
+
+Every handled line returns a TurnRecord, which the views render and the log stores.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from datetime import datetime, time
+from pathlib import Path
+
+from hrai_social.knowledge import RuleLayer
+from hrai_social.memory import Memory
+from hrai_social.perception import Evidence, SpeakerEstimate, SpeakerIdentifier
+from hrai_social.reasoning import DialogueManager, State
+from hrai_social.robot_api import MockRobot, RobotAPI
+from hrai_social.scenario import LUCA, NONNA, build_history, build_norms, build_users, build_world
+
+
+@dataclass
+class TurnRecord:
+    """Everything about one line: what the user view shows and what the robot thought."""
+    kind: str                                   # "utterance" | "command"
+    line: str
+    speaker: str | None = None                  # user id, "uncertain" or None
+    utterance: str | None = None
+    pointing: str | None = None
+    said: list[str] = field(default_factory=list)
+    state: str = "idle"
+    events: list[str] = field(default_factory=list)
+    preview: dict | None = None                 # pending preview: plan shown to the user
+    options: list[str] = field(default_factory=list)
+    output: list[str] = field(default_factory=list)   # command output (operator only)
+    trust: dict[str, float] = field(default_factory=dict)
+    world: dict = field(default_factory=dict)
+    clock: str = ""
+    timestamp: str = field(default_factory=lambda: datetime.now().isoformat(timespec="seconds"))
+
+    def to_json(self) -> dict:
+        return self.__dict__.copy()
+
+
+HELP = __doc__.split("\n\n", 1)[1].split("Every handled line")[0].rstrip()
+
+
+def make_robot(kind: str, world) -> RobotAPI:
+    if kind == "mock":
+        return MockRobot(world, seed=0)
+    if kind == "ros":
+        raise SystemExit("The ROS backend (RosRobot, step 11) is not written yet: use --robot mock.")
+    raise SystemExit(f"unknown robot backend '{kind}'")
+
+
+class TabletSession:
+    def __init__(self, robot: str = "mock", db: str | Path = ":memory:", history: bool = True):
+        self.robot_kind = robot
+        fresh = str(db) == ":memory:" or not Path(db).expanduser().exists()
+        self.memory = Memory.open(db, seed_users=build_users().values())
+        if history and fresh:
+            for ep in build_history():
+                self.memory.episodes.add(ep)
+        self.rules = RuleLayer(self.memory.profiles.users, build_norms())
+        self.speaker = NONNA
+        self.pointing: str | None = None
+        self.unsure: tuple[str, ...] | None = None
+        self.reset_world()
+
+    def reset_world(self) -> None:
+        self.robot = make_robot(self.robot_kind, build_world())
+        self.dialogue = DialogueManager(self.robot, self.memory, self.rules)
+        self.ids = SpeakerIdentifier(self.memory.profiles.users)
+
+    @property
+    def world(self):
+        return self.robot.world
+
+    # --- one line -----------------------------------------------------------------------
+
+    def handle(self, line: str) -> TurnRecord | None:
+        line = line.strip()
+        if not line:
+            return None
+        if line.startswith("/"):
+            return self._command(line)
+        speaker = self.speaker
+        if m := re.match(r"@(\w+)\s+(.*)", line):
+            who, line = m.group(1).lower(), m.group(2)
+            speaker = self._user_id(who) or speaker
+        return self._utterance(line, speaker)
+
+    def _utterance(self, text: str, speaker: str) -> TurnRecord:
+        who: str | SpeakerEstimate = speaker
+        if self.unsure is not None:
+            who = self.ids.identify([Evidence("voice", {u: 0.5 for u in self.unsure})])
+        pointing, self.pointing, self.unsure = self.pointing, None, None
+        reply = self.dialogue.hear(text, who, pointing)
+        rec = TurnRecord("utterance", text, utterance=text, pointing=pointing,
+                         speaker=speaker if isinstance(who, str) else "uncertain",
+                         said=reply.said, state=reply.state.value, events=reply.events)
+        if reply.state is State.WAIT_CONSENT and self.dialogue.preview.pending is not None:
+            plan = self.dialogue.preview.pending.plan
+            rec.preview = {"action": plan.kind.value, "object": plan.obj, "grasp":
+                           plan.grasp.value if plan.grasp else None, "description": plan.description}
+            rec.options = ["yes", "no", "stop"]
+        elif reply.state is State.CLARIFY and self.dialogue.question is not None:
+            rec.options = [o.replace("_", " ") for o in self.dialogue.question.options]
+        elif reply.state is State.YES_NO:
+            rec.options = ["yes", "no"]
+        return self._stamp(rec)
+
+    # --- operator commands ------------------------------------------------------------
+
+    def _command(self, line: str) -> TurnRecord:
+        parts = line[1:].split()
+        cmd, args = (parts[0].lower(), parts[1:]) if parts else ("help", [])
+        rec = TurnRecord("command", line)
+        out = rec.output
+        if cmd in ("help", "h", "?"):
+            out.extend(HELP.splitlines())
+        elif cmd == "as" and args:
+            uid = self._user_id(args[0])
+            if uid:
+                self.speaker = uid
+                out.append(f"now speaking: {self._name(uid)}")
+            else:
+                out.append(f"unknown person '{args[0]}'")
+        elif cmd == "unsure":
+            cands = tuple(u for u in (self._user_id(a) for a in args) if u) or (NONNA, LUCA)
+            self.unsure = cands
+            out.append(f"next line: voice unclear between {', '.join(self._name(c) for c in cands)}")
+        elif cmd == "point" and args:
+            if args[0] in self.world.objects:
+                self.pointing = args[0]
+                out.append(f"next line: the speaker points at the {args[0].replace('_', ' ')}")
+            else:
+                out.append(f"no object '{args[0]}'; objects: {', '.join(sorted(self.world.objects))}")
+        elif cmd == "time" and args:
+            try:
+                h, m = (int(x) for x in args[0].split(":"))
+                self.world.clock = time(h, m)
+                out.append(f"clock set to {self.world.clock.strftime('%H:%M')}")
+            except ValueError:
+                out.append("use /time HH:MM")
+        elif cmd == "move" and len(args) == 2:
+            uid = self._user_id(args[0])
+            if uid and args[1] in self.world.places:
+                self.world.people[uid] = args[1]
+                out.append(f"{self._name(uid)} is now at the {args[1].replace('_', ' ')}")
+            else:
+                out.append(f"use /move <person> <place>; places: {', '.join(self.world.places)}")
+        elif cmd == "where":
+            out.extend(self._world_lines())
+        elif cmd == "who":
+            for uid, u in self.memory.profiles.users.items():
+                out.append(f"{u.name} ({uid}): age {u.age}, trust {u.trust:.2f} ({u.trust_level.value}), "
+                           f"verbosity {u.verbosity.value}, at the {self.world.people.get(uid, '?')}")
+        elif cmd == "memory":
+            uid = self._user_id(args[0]) if args else self.speaker
+            snap = self.memory.snapshot(uid or self.speaker)
+            out.append(f"preferences {snap.get('preferences')}")
+            for r in snap.get("trust_history", []):
+                out.append(f"trust {r['event']:<14} {r['delta']:+.2f} -> {r['trust_after']:.2f}  \"{r['note']}\"")
+            for e in snap.get("recent_episodes", []):
+                out.append(f"episode \"{e['utterance']}\" -> {e['action']} {e['object']}: {e['outcome']}")
+            out.append(f"procedures owned: {snap.get('procedures_owned')}")
+            rec.world["snapshot"] = snap
+        elif cmd == "reset":
+            self.reset_world()
+            out.append("world reset (memory kept)")
+        elif cmd in ("voice", "quit", "q", "exit"):
+            out.append(cmd)  # handled by the console, which owns the voice and the loop
+        else:
+            out.append(f"unknown command '/{cmd}' (/help)")
+        return self._stamp(rec)
+
+    # --- helpers --------------------------------------------------------------------------
+
+    def _stamp(self, rec: TurnRecord) -> TurnRecord:
+        rec.trust = {uid: round(u.trust, 3) for uid, u in self.memory.profiles.users.items()}
+        rec.clock = self.world.clock.strftime("%H:%M")
+        rec.world.update({
+            "robot_at": self.world.robot_place,
+            "holding": self.world.holding,
+            "people": dict(self.world.people),
+            "objects": {o.name: o.location for o in self.world.objects.values()},
+        })
+        if self.dialogue.coaching is not None:
+            c = self.dialogue.coaching
+            rec.world["coaching"] = {"routine": c.name, "author": c.author, "steps": len(c.steps)}
+        return rec
+
+    def _world_lines(self) -> list[str]:
+        w = self.world
+        lines = [f"clock {w.clock.strftime('%H:%M')}; robot at the {w.robot_place}, "
+                 f"holding {w.holding or 'nothing'}"]
+        for place in w.places:
+            things = [o.name for o in w.objects_at(place) if o.location != "robot_gripper"]
+            people = w.people_at(place)
+            if things or people:
+                lines.append(f"{place}: {', '.join(people + things)}")
+        return lines
+
+    def _user_id(self, who: str) -> str | None:
+        who = who.lower()
+        for uid, u in self.memory.profiles.users.items():
+            if who == uid or who in (n.lower() for n in u.name.split()):
+                return uid
+        return None
+
+    def _name(self, uid: str) -> str:
+        u = self.memory.profiles.get(uid)
+        return u.name.split()[0] if u else uid

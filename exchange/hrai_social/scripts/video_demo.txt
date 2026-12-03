@@ -1,0 +1,46 @@
+# Copione per il video (python -m hrai_social.tablet --script scripts/video_demo.txt --pace 1)
+# Interazioni 1 + 2: "my mug" dalla memoria, anteprima, correzione, consenso
+/as nonna
+Bring me my mug
+No, it's hot, take it by the handle
+Yes, go ahead
+# Interazione 1, caso difficile: "quella tazza", domanda, poi il gesto
+/reset
+@luca Portami quella tazza
+@luca Quella rossa
+/reset
+/point red_mug
+@luca Bring me that cup
+# Interazione 3: utente con fiducia alta, nessuna anteprima
+/reset
+@luca Give me the bowl
+# Interazione 4: Luca insegna il tè di Nonna
+/reset
+/as luca
+Let me teach you Nonna's tea
+Put the tray on the table
+Put the mug on the tray
+Now the teapot
+Bring the tray to Nonna
+That's it
+# 4b e richiamo: regola di famiglia alle 11, poi alle 16:30
+/reset
+/as nonna
+/time 11:00
+Il solito tè, per favore
+No, grazie
+/time 16:30
+The usual tea, please
+Yes
+# Interazione 5: norme e rifiuto, identità incerta
+/reset
+@luca Give me the knife
+@luca Yes
+/move luca armchair
+/unsure
+Give me the knife
+/unsure
+Bring me the bowl
+/unsure
+It's me, Nonna
+/memory nonna

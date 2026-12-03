@@ -1,0 +1,169 @@
+import json
+import re
+from pathlib import Path
+
+import pytest
+
+from hrai_social.tablet import Style, TabletSession, Voice, inner_view, tablet_view
+from hrai_social.tablet.__main__ import follow_inner, main
+
+NAMES = {"nonna": "Nonna", "luca": "Luca"}
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "video_demo.txt"
+
+
+@pytest.fixture
+def s():
+    return TabletSession()
+
+
+def plain(rows):
+    return [re.sub(r"\033\[[0-9;]*m", "", r) for r in rows]
+
+
+# --- session: utterances and commands -------------------------------------------------
+
+def test_utterance_by_current_speaker_and_preview_card(s):
+    rec = s.handle("Bring me my mug")
+    assert rec.speaker == "nonna" and rec.state == "wait_consent"
+    assert rec.preview["object"] == "blue_mug" and rec.preview["grasp"] == "side"
+    assert rec.options == ["yes", "no", "stop"]
+    assert rec.trust["nonna"] == 0.3 and rec.world["robot_at"] == "kitchen_table"
+
+
+def test_at_prefix_speaks_for_one_line(s):
+    rec = s.handle("@luca Give me the bowl")
+    assert rec.speaker == "luca" and s.speaker == "nonna"
+    assert rec.world["objects"]["bowl"] == "luca"
+
+
+def test_clarification_options(s):
+    rec = s.handle("@luca Bring me that cup")
+    assert rec.state == "clarify" and rec.options == ["blue mug", "red mug"]
+
+
+def test_point_applies_to_next_line_only(s):
+    s.handle("/point red_mug")
+    rec = s.handle("@luca Bring me that cup")
+    assert rec.pointing == "red_mug" and rec.world["objects"]["red_mug"] == "luca"
+    assert s.pointing is None
+
+
+def test_unsure_voice(s):
+    s.handle("/unsure")
+    rec = s.handle("Give me the knife")
+    assert rec.speaker == "uncertain" and "not sure who is speaking" in rec.said[0]
+    assert s.unsure is None
+
+
+def test_time_move_where_who_memory(s):
+    assert s.handle("/time 11:00").output == ["clock set to 11:00"]
+    assert "Luca is now at the armchair" in s.handle("/move luca armchair").output[0]
+    assert any("armchair: nonna, luca" in line for line in s.handle("/where").output)
+    assert any(line.startswith("Luca (luca)") for line in s.handle("/who").output)
+    s.handle("Bring me my mug"); s.handle("no")
+    rec = s.handle("/memory nonna")
+    assert rec.world["snapshot"]["trust_history"][0]["event"] == "rejection"
+
+
+def test_reset_keeps_memory(s):
+    s.handle("Bring me my mug"); s.handle("No, by the handle"); s.handle("yes")
+    s.handle("/reset")
+    assert s.world.obj("blue_mug").location == "kitchen_table"
+    assert s.memory.profiles.get("nonna").preferences["grasp.mug"] == "handle"
+
+
+@pytest.mark.parametrize("line", ["/as zorro", "/point spoon", "/time noon", "/move luca garden", "/fly"])
+def test_bad_commands_explain(s, line):
+    out = s.handle(line).output
+    assert out and not out[0].startswith(("now", "next", "clock", "Luca is"))
+
+
+def test_ros_backend_not_yet():
+    with pytest.raises(SystemExit, match="RosRobot"):
+        TabletSession(robot="ros")
+
+
+def test_db_persists_between_sessions(tmp_path):
+    db = tmp_path / "m.db"
+    a = TabletSession(db=db)
+    a.handle("You can just do it")
+    a.memory.close()
+    b = TabletSession(db=db)
+    assert b.memory.profiles.get("nonna").trust == pytest.approx(0.6)
+    assert b.memory.episodes.count() == 6          # history seeded only once
+
+
+# --- views ----------------------------------------------------------------------------------
+
+def test_tablet_view_hides_internals_inner_view_shows_them(s):
+    rec = s.handle("Bring me my mug")
+    user = "\n".join(plain(tablet_view(rec, NAMES, Style(True))))
+    inner = "\n".join(plain(inner_view(rec, NAMES, Style(True))))
+    assert "PREVIEW · pick blue mug, side grasp" in user and "[ yes ]" in user
+    assert "rule layer" not in user and "trust" not in user
+    assert "reference: 'Bring me my mug' -> blue_mug (ownership)" in inner
+    assert "gate: ask (Luca is close by)" in inner and "Nonna 0.30" in inner
+
+
+def test_views_fit_the_width_with_colours(s):
+    rec = s.handle("Bring me my mug")
+    rows = plain(tablet_view(rec, NAMES, Style(True)) + inner_view(rec, NAMES, Style(True)))
+    assert max(len(r) for r in rows) <= 78
+
+
+def test_refusal_marked_in_inner_view(s):
+    rec = s.handle("@luca Give me the knife")
+    assert any(r.lstrip().startswith("✗ rule layer on handover: deny")
+               for r in plain(inner_view(rec, NAMES, Style(False))))
+
+
+# --- voice -------------------------------------------------------------------------------------
+
+def test_voice_speaks_in_order_on_a_thread():
+    heard = []
+    v = Voice("off")
+    v._speak, v.enabled = heard.append, True
+    for t in ("one", "two", "three"):
+        v.say(t)
+    v.wait()
+    assert heard == ["one", "two", "three"]
+
+
+def test_silent_voice_still_records():
+    v = Voice("off")
+    v.say("hello")
+    assert v.engine == "silent" and v.spoken == ["hello"]
+
+
+def test_voice_errors_do_not_stop_the_robot():
+    v = Voice("off")
+    v._speak, v.enabled = (lambda t: 1 / 0), True
+    v.say("boom")
+    v.wait()
+
+
+# --- console: script replay, log, inner view from the log -------------------------------------
+
+def test_script_replay_writes_log_and_snapshot(tmp_path, capsys):
+    main(["--script", str(SCRIPT), "--voice", "off", "--log", str(tmp_path), "--no-color"])
+    out = capsys.readouterr().out
+    assert "I've learned Nonna's tea" in out and "PREVIEW" in out
+    turns = [json.loads(line) for line in (tmp_path / "turns.jsonl").read_text().splitlines()]
+    said = " ".join(" ".join(t["said"]) for t in turns)
+    assert "Thank you, I didn't know the blue mug was hot." in said
+    assert "you are a child" in said and "Thank you, Nonna Rosa." in said
+    snap = json.loads((tmp_path / "memory_snapshot.json").read_text())
+    assert snap["nonna"]["preferences"]["grasp.mug"] == "handle"
+    assert "nonna_tea" in snap["nonna"]["procedures_owned"]
+
+    lines = []
+    follow_inner(tmp_path, color=False, out=lines.append, once=True)
+    inner = "\n".join(lines)
+    assert "learned nonna: grasp.mug = handle" in inner
+    assert "procedure saved: nonna_tea" in inner
+
+
+def test_inner_mode_without_log_returns(tmp_path):
+    lines = []
+    follow_inner(tmp_path / "none", color=False, out=lines.append, once=True)
+    assert len(lines) == 1

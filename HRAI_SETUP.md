@@ -215,3 +215,39 @@ Or inside the container:
 export DISPLAY=:0
 rviz2 -d /app/exchange/rviz/booster.rviz
 ```
+
+## 6. Tell Me, Show Me: the social layer on a laptop (no ROS, no GPU)
+
+The robot's social layer (`exchange/hrai_social`) is pure Python and runs on any laptop, macOS included. Its ROS side is reached through the `RobotAPI` interface; until the ROS backend exists, a simulated robot in Python stands in for TIAGo. Details in `exchange/hrai_social/README.md` and `PROGRESS.md`.
+
+```bash
+cd exchange/hrai_social
+python3.10 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m pytest -q                       # all tests
+.venv/bin/python -m hrai_social.demo                # scripted interactions with the robot's inner state
+.venv/bin/python -m hrai_social.tablet              # talk to the robot live: user view + inner state, with voice
+.venv/bin/python -m hrai_social.tablet inner        # in a second terminal: the inner state, live
+.venv/bin/python -m hrai_social.tablet --script scripts/video_demo.txt --pace 1   # the video script
+.venv/bin/python -m hrai_social.validation          # functional validation -> validation_results/
+```
+
+### Tablet
+
+You type what a person says; the robot answers on screen and aloud (Piper if `$PIPER_MODEL` is set, otherwise macOS `say`, otherwise espeak; `--voice off` to mute). Commands that stand in for perception:
+
+| Command | Effect |
+|---|---|
+| `@luca Give me the bowl` | Luca says it (this line only) |
+| `/as nonna` | From now on Nonna speaks |
+| `/unsure` | The next line comes from a voice the robot cannot tell apart |
+| `/point red_mug` | The speaker points at an object |
+| `/time 16:30` | Set the clock |
+| `/move luca armchair` | A person moves |
+| `/where`, `/who`, `/memory nonna`, `/reset`, `/help`, `/quit` | World, people, memory, new world, help, exit |
+
+Every turn is logged to `runs/latest/turns.jsonl` (with a memory snapshot at the end); `--db FILE` keeps the robot's memory between sessions.
+
+### Functional validation
+
+Four seeded experiments for the report (§6.3): which object a request means (52 labelled requests), norms (184 combinations + critical cases), unsure speaker (Monte Carlo), cost of previews (simulated users). The results, with tables ready for the report, go to `validation_results/validation_results.md`.
+

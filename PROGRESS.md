@@ -46,9 +46,42 @@ cd exchange/hrai_social
 python3.10 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest -q                 # all tests (social layer + world checks)
 .venv/bin/python -m hrai_social.demo          # scripted interactions with the inner state
+.venv/bin/python -m hrai_social.tablet        # talk to the robot live (user view + inner state, voice)
+.venv/bin/python -m hrai_social.validation    # functional validation, report §6.3 (writes validation_results/)
 ```
 
-Simulation (checked on Linux amd64, CPU only, 2 December 2026):
+### The demo (`exchange/hrai_social/hrai_social/demo.py`)
+
+**What it is.** A scripted run of the project's interactions on any laptop, with no ROS, Gazebo or GPU. People "speak" with natural sentences in English or Italian. Each sentence goes through the whole social layer: speaker identification, dialogue manager, reference resolution, rule layer, gating, preview and consent, memory and trust update. Only the robot's body is simulated (`MockRobot`): it updates the world model instead of moving.
+
+**How to use it.**
+
+```bash
+cd exchange/hrai_social
+.venv/bin/python -m hrai_social.demo              # all scenes
+.venv/bin/python -m hrai_social.demo 1 4          # only some scenes, in the given order
+```
+
+| Scene | What it shows |
+|---|---|
+| `1` | Interactions 1 and 2: "Bring me my mug" resolved from memory; preview, "No, it's hot, take it by the handle", re-plan, approval. Then "that cup": the robot asks which one, or the person points at it |
+| `2b` | The preference learned in scene 1 (Nonna: mugs by the handle) applied to a cold mug |
+| `3` | Interaction 3: Luca (high trust) asks for the bowl, no preview |
+| `4` | Interaction 4: Luca teaches "Nonna's tea" step by step; at 11:00 the family rule asks for confirmation; at 16:30 the robot runs the routine; Luca may not change it |
+| `5` | Interaction 5: knife refused to Luca with an offer to call Nonna; cookies refused because of Nonna's diet; uncertain speaker, then "It's me, Nonna" |
+| `trust` | Table of how the gate changes with trust (ask vs. narrate), then "You can just do it" |
+| `memory` | What the robot remembers about Nonna: trust history, preferences, episodes, usual mug |
+
+Scenes share one memory, in the order they run, so later scenes see what earlier ones taught: for example, `2b` after `1` uses the handle preference.
+
+**How to read the output.**
+- `[Nonna]` and `[Luca]` are people; `[someone]` is a speaker the robot could not identify.
+- `[TIAGo]` is what the robot says.
+- Lines starting with `·` are the robot's inner state for that turn: resolved reference and its source, rule-layer decision with reasons, gate (ask or narrate), trust after the turn, what was learned, coaching steps recorded.
+
+`tests/test_demo.py` runs all scenes and checks the key sentences, so the demo cannot silently break.
+
+### Simulation (checked on Linux amd64, CPU only, 2 December 2026)
 
 ```bash
 cd dockerfiles && docker build -t spqr:booster -t hrai-2025:v1 .   # once, about 20 min
@@ -117,8 +150,8 @@ Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 core
 | — | Furnished world, walking person, static world checks | Done; checked in Gazebo with TIAGo (see below) | `exchange/simulation/` |
 | 7 | Dialogue manager: requests, reference resolution (words, pointing, ownership, preference, habit), clarification, refusal with offer to call, uncertain speaker, autonomy statements, routines | Done | `hrai_social/reasoning/` |
 | 8 | Coaching: teaching a routine step by step, recall, permissions | Done | `hrai_social/coaching/` |
-| 9 | Tablet CLI and JSON snapshots | To do | |
-| 10 | Validation scripts (report §6.3) | To do | |
+| 9 | Tablet: live console with user view, inner-state view, voice, JSONL log and snapshots, video script | Done | `hrai_social/tablet/`, `scripts/video_demo.txt` |
+| 10 | Functional validation (report §6.3): references, norms, speaker uncertainty, gating cost; trust calibrated after it | Done | `hrai_social/validation/` |
 | 11 | ROS backend (`RosRobot`, Nav2, MoveIt) and ROS node | To do | `hrai_social/robot_api/`, `hrai_social/ros/` |
 | — | Map of `home.world`, `nav.launch.py` per world, base odometry calibration, Nav2 round trip | Done (see below) | `exchange/simulation/` |
 | — | Grasping: grasp poses, MoveIt client, object attachment, pick check from the table and counter | Done; checked in Gazebo (see below) | `exchange/simulation/simulation/`, `tools/pick_check.py` |
@@ -193,7 +226,7 @@ Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 core
   - Each instruction is understood, executed at once (with preview according to trust) and **recorded only if it succeeded**. Examples: "put the mug on the tray", "now the teapot", "bring the tray to Nonna", "go to the counter".
   - "That's it" / "fatto" saves the routine and the robot summarises it. "Forget it" / "lascia stare" discards it.
   - While Luca teaches Nonna's routine, "the mug" is resolved with Nonna's preferences, and the steps are done on her behalf, so the personal-object norm is satisfied. Safety norms still apply to Luca.
-  - Changing an existing routine goes through the rule layer: Luca may not change Nonna's routines.
+  - Changing an existing routine goes through the rule layer: only its owner may change it (a general norm since the validation; before, only Luca was stopped).
 - **Demo.** `python -m hrai_social.demo` runs interactions 1, 2, 3, 4 (coaching, family rule, recall) and 5 from natural sentences, a trust/gating table and the memory snapshot, on the mock robot.
 
 ### Social layer on the simulated robot (step 11)
@@ -226,6 +259,34 @@ Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 core
   - the head angles to look at something;
   - whether furniture is right in front of the robot.
 - `simulation/head.py` turns the head.
+
+### Tablet and functional validation (on `main`, 3 December 2026)
+
+**Tablet** (`hrai_social/tablet/`, step 9). In simulation nobody speaks to the robot, so the tablet stands in for its microphone, speaker and torso tablet. You type what a person says and choose who says it; the robot answers, also aloud.
+- Two views: the **tablet view** is what a person would see (the robot's words, a preview card with `[ yes ] [ no ] [ stop ]`, questions with their options); the **inner view** is what the robot thought (speaker, resolved reference, rule-layer decision, gate, trust, what it learned, world). They can run in one terminal or in two (`python -m hrai_social.tablet inner` follows the log live), which suits the video.
+- Commands stand in for the perception the simulation lacks: `@luca …` (who speaks), `/unsure` (a voice the robot cannot tell apart), `/point red_mug` (a gesture), `/time 16:30`, `/move luca armchair`, `/where`, `/who`, `/memory nonna`, `/reset`.
+- Voice: Piper if installed (`$PIPER_MODEL`), otherwise macOS `say`, otherwise espeak; on its own thread, so the console never waits.
+- Every turn is logged to `runs/latest/turns.jsonl`, with a memory snapshot at the end: material for the report's inner representation (§6.2).
+- `scripts/video_demo.txt` replays interactions 1–5 in the order of the video (`--script … --pace 1`).
+- The robot behind it is a parameter: `--robot mock` today, `--robot ros` once `RosRobot` exists (step 11).
+
+**Functional validation** (`hrai_social/validation/`, step 10, `python -m hrai_social.validation`). Seeded, under a second; writes `validation_results/validation_results.md` (tables for the report) and `.json`.
+
+| Experiment | Result |
+|---|---|
+| 1 · Which object a request means: 52 hand-labelled requests (EN/IT) through the whole dialogue manager | 52 / 52 correct (39 right objects, 13 right questions), **0 wrong objects**; a random guess among the matching objects is wrong 31 % of the time |
+| 2 · Norms: 184 combinations of person × object × action × recipient (+ routines, tea time), against household rules written apart from the code, plus 19 critical cases | **42 / 42 unsafe requests refused**, 0 / 142 safe requests wrongly refused, 19 / 19 critical cases |
+| 3 · Unsure who is speaking (Monte Carlo, noisy cues) | With Nonna and Luca side by side: the child gets the knife in 0.1–2.5 % of trials with our conservative profile, 7–12 % when acting on the most likely person; the price is a "who is asking?" in 16–37 % of Nonna's requests. Not zero: if the camera sees the wrong person, the robot can be confidently wrong |
+| 4 · What previews cost (simulated users, 5 / 10 / 30 % wrong proposals) | After the trust calibration, adaptive gating executes about as few errors as always asking for an unreliable robot (Nonna at 30 %: 2.9 against 3.6 per 100 tasks, before calibration 10.8), and saves about a quarter of the consents for a reliable one |
+
+What the validation found, and what was changed:
+- **Gesture without object words** ("bring me that" + pointing) led to an unnecessary question, and **a request without a verb** ("my cup, please") was not understood: 46 / 52 before, fixed in the dialogue manager.
+- **A visiting child could change Nonna's routine**, because the rule lived only in Luca's profile. Now a general norm, as the proposal says: only its owner changes a routine.
+- **Trust rose with approvals even when the robot was often wrong**, so the adaptive gating stopped previewing an unreliable robot. Trust was recalibrated (`memory/user_profiles.py`): approval +0.03, rejection (a wrong proposal) −0.12, **correction** that only adds context ("it's hot, by the handle") −0.02, stop −0.15. Trust now rises only below about one wrong proposal in five. The first rule is kept as `LEGACY_TRUST`, and the results show both. Trust still starts from each profile (Luca 0.8), so it takes a few tasks to come down.
+
+Limits: experiments 3–4 use simulated users and cue models (they show the design's trade-offs, not what people would do: that is the study of §7); the household rules of experiment 2 are restated by the same team, so they catch slips in the code, not mistakes in the rules.
+
+To update in `PROJECT_PROPOSAL.md` at the next merge: the trust formula of §4.3 (with the correction event) and hypothesis H3, now supported in simulation for a reliable robot.
 
 ## Runtime check in Gazebo (30 November 2026)
 
@@ -286,7 +347,7 @@ MoveIt logs an error at start for the CHOMP planner, which is not installed (OMP
 | The blue mug starts empty; Nonna tells the robot it is hot | "Tell me": the person provides context the robot cannot perceive |
 | What is learned in interaction 2 is a *personal* preference | Shows the general vs. person-specific representation asked by the guidelines |
 | Conservative profile for an uncertain speaker | The robot never guesses identity when a child could be asking |
-| Approval weighs more than rejection in the trust update | A rejection caught by the preview, then an approved re-plan, is a success of the preview |
+| Trust is calibrated: an error weighs four times an approval, a correction that only adds context weighs little | Trust must follow the robot's reliability, otherwise the adaptive gating stops previewing an unreliable robot (validation experiment 4). Interaction 2 still ends with Nonna's trust slightly higher: "it's hot, by the handle" is context, not a robot error |
 | The person can point at an object ("that cup" + gesture) | "Show me" works both ways: the robot shows its plan, the person shows what they mean. It adds a modality (slide 12) |
 | A known routine is approved once, then narrated step by step | Asking eight times for one tea would be the opposite of a socially intelligent robot |
 | Steps of a lesson are recorded only after they succeed | A stored routine is always one the robot has actually performed |

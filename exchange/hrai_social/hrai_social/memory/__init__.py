@@ -11,7 +11,13 @@ from pathlib import Path
 from hrai_social.memory.database import Database
 from hrai_social.memory.episodic import EpisodicMemory
 from hrai_social.memory.procedural import Procedure, ProceduralMemory, Step
-from hrai_social.memory.user_profiles import TrustEvent, TrustParams, TrustRecord, UserProfiles
+from hrai_social.memory.user_profiles import (
+    LEGACY_TRUST,
+    TrustEvent,
+    TrustParams,
+    TrustRecord,
+    UserProfiles,
+)
 from hrai_social.models import User
 
 
@@ -67,6 +73,7 @@ class Memory:
 
 __all__ = [
     "Database",
+    "LEGACY_TRUST",
     "EpisodicMemory",
     "Memory",
     "Procedure",

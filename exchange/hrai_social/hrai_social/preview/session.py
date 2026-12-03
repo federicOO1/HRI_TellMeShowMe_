@@ -153,8 +153,10 @@ class PreviewManager:
             self._say(turn, narration.ASK_AGAIN, to=speaker)
             return turn
 
-        # Rejection, or a correction ("yes, but by the handle"), or a new fact.
-        turn.trust = self._trust(p.user, TrustEvent.REJECTION, utterance)
+        # A plain "no" means the proposal was wrong; a constraint or a fact ("it's hot, by the
+        # handle", "yes, but from above") adds context the robot could not have.
+        event = TrustEvent.CORRECTION if (signal.grasp is not None or signal.facts) else TrustEvent.REJECTION
+        turn.trust = self._trust(p.user, event, utterance)
         new_grasp = self._new_grasp(p, signal.grasp)
         if new_grasp is None:
             self.pending = None

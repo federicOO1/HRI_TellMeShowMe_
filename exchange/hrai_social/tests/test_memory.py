@@ -39,7 +39,7 @@ def tea_procedure() -> Procedure:
 def test_seed_is_idempotent_and_does_not_overwrite(memory):
     memory.profiles.record("nonna", TrustEvent.APPROVAL)
     memory.profiles.seed(build_users().values())
-    assert memory.profiles.get("nonna").trust == pytest.approx(0.38)
+    assert memory.profiles.get("nonna").trust == pytest.approx(0.33)
 
 
 def test_profiles_persist_across_restarts(tmp_path):
@@ -52,19 +52,30 @@ def test_profiles_persist_across_restarts(tmp_path):
     m = Memory.open(path, seed_users=build_users().values())
     nonna = m.profiles.get("nonna")
     assert nonna.preferences["grasp.mug"] == "handle"
-    assert nonna.trust == pytest.approx(0.38)
+    assert nonna.trust == pytest.approx(0.33)
     assert [r.note for r in m.profiles.trust_history("nonna")] == ["handle grasp approved"]
     assert m.profiles.get("luca").forbidden_properties == set()
     m.close()
 
 
-def test_interaction_2_rejection_then_approval_raises_trust(memory):
+def test_interaction_2_correction_then_approval_raises_trust(memory):
     before = memory.profiles.get("nonna").trust
-    memory.profiles.record("nonna", TrustEvent.REJECTION, note="side grasp of a hot mug")
+    memory.profiles.record("nonna", TrustEvent.CORRECTION, note="it's hot, by the handle")
     after = memory.profiles.record("nonna", TrustEvent.APPROVAL, note="handle grasp")
     assert after > before
     assert [r.event for r in memory.profiles.trust_history("nonna")] == [
-        TrustEvent.REJECTION, TrustEvent.APPROVAL]
+        TrustEvent.CORRECTION, TrustEvent.APPROVAL]
+
+
+def test_a_wrong_proposal_outweighs_an_approval(memory):
+    """Calibration: trust rises only if the robot is wrong less than about 1 time in 5."""
+    before = memory.profiles.get("nonna").trust
+    memory.profiles.record("nonna", TrustEvent.REJECTION, note="wrong object")
+    after = memory.profiles.record("nonna", TrustEvent.APPROVAL)
+    assert after < before
+    for _ in range(4):
+        memory.profiles.record("nonna", TrustEvent.APPROVAL)
+    assert memory.profiles.get("nonna").trust > before   # 4 right for 1 wrong: rises again
 
 
 def test_explicit_statement_changes_gating_level(memory):

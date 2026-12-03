@@ -109,3 +109,17 @@ def test_tea_before_tea_time_needs_confirmation(rules, world, clock, decision):
 
 def test_notify_is_always_allowed(rules, world):
     assert rules.check(Action(ActionType.NOTIFY, "luca", recipient="nonna"), world).allowed
+
+
+# --- found by validation experiment 2 ------------------------------------------------------
+
+def test_only_the_owner_changes_a_routine(world, users):
+    from hrai_social.knowledge import RuleLayer
+    from hrai_social.models import User
+    everyone = {**users, "kid": User("kid", "Guest", age=8), "visitor": User("visitor", "Visitor", age=40)}
+    rules = RuleLayer(everyone)
+    for who in ("kid", "visitor", "luca"):
+        action = Action(ActionType.MODIFY_PROCEDURE, who, target="nonna_tea", owner="nonna")
+        assert rules.check(action, world).decision is Decision.DENY
+    own = Action(ActionType.MODIFY_PROCEDURE, "nonna", target="nonna_tea", owner="nonna")
+    assert rules.check(own, world).allowed

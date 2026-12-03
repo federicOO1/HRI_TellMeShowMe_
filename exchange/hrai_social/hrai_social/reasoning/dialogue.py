@@ -130,6 +130,13 @@ class DialogueManager:
     def _bring(self, intent: Intent, user: User, utterance: str, pointing: str | None,
                reply: Reply) -> Reply:
         recipient = intent.recipient or (None if is_uncertain(user) else user.user_id)
+        if intent.obj is None and pointing in self.world.objects:
+            # "Bring me that" + a gesture: the gesture alone says which object.
+            reply.events.append(f"reference: {pointing} (pointing, no object words)")
+            if is_uncertain(user):
+                self._say(reply, "I'm not sure who is speaking. Who is asking?")
+                return self._finish(reply)
+            return self._start_bring(pointing, recipient or user.user_id, user, utterance, reply)
         if intent.obj is None:
             self._say(reply, "What should I bring?", user)
             return self._finish(reply)

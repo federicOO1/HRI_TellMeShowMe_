@@ -85,9 +85,9 @@ def test_interaction_2(manager, robot, memory):
     turn = manager.respond("Yes, go ahead", "nonna")
     assert turn.phase is Phase.DONE
     assert robot.world.holding == "blue_mug"
-    assert nonna.trust == pytest.approx(0.33)                # 0.30 - 0.05 + 0.08
+    assert nonna.trust == pytest.approx(0.31)                # 0.30 - 0.02 (correction) + 0.03
     events = [r.event for r in memory.profiles.trust_history("nonna")]
-    assert events == [TrustEvent.REJECTION, TrustEvent.APPROVAL]
+    assert events == [TrustEvent.CORRECTION, TrustEvent.APPROVAL]
     [episode] = memory.episodes.recent("nonna", 1)
     assert episode.outcome is Outcome.SUCCESS and "handle" in episode.feedback
 
@@ -202,7 +202,7 @@ def test_trust_rises_into_medium_and_changes_behaviour(manager, memory, robot):
     """After enough approvals Nonna reaches medium trust: harmless actions are only narrated."""
     nonna = memory.profiles.get("nonna")
     robot.world.people["luca"] = "armchair"
-    for _ in range(2):
+    for _ in range(4):                                         # 0.30 + 4 x 0.03 = 0.42
         manager.request(pick("nonna", "red_mug"))
         manager.respond("yes", "nonna")
         robot.world.obj("red_mug").location = "kitchen_table"
@@ -211,3 +211,12 @@ def test_trust_rises_into_medium_and_changes_behaviour(manager, memory, robot):
     shown = len(robot.previews)
     turn = manager.request(pick("nonna", "red_mug"))
     assert turn.phase is Phase.DONE and len(robot.previews) == shown
+
+
+def test_plain_no_is_a_rejection_a_constraint_is_a_correction(manager, memory):
+    manager.request(pick("nonna", "bowl"))
+    manager.respond("No", "nonna")
+    manager.request(pick("nonna", "blue_mug"))
+    manager.respond("No, by the handle", "nonna")
+    events = [r.event for r in memory.profiles.trust_history("nonna")]
+    assert events == [TrustEvent.REJECTION, TrustEvent.CORRECTION]
