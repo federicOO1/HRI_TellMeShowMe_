@@ -14,11 +14,11 @@ Yes, go ahead
 # Interazione 3: utente con fiducia alta, nessuna anteprima
 /reset
 @luca Give me the bowl
-# Interazione 4: Luca insegna il tè di Nonna
+# Interazione 4: Luca insegna il tè di Nonna, come nella proposta. Il vassoio resta sul
+# bancone: in Gazebo la parte del tavolo che il braccio raggiunge è già occupata.
 /reset
 /as luca
 Let me teach you Nonna's tea
-Put the tray on the table
 Put the mug on the tray
 Now the teapot
 Bring the tray to Nonna
