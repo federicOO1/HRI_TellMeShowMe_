@@ -45,6 +45,9 @@ HANDOVER_BEARINGS = (0, 10, -10, 20, -20)  # deg around the direction of the per
 # Nearer to the torso the arm cannot hold an object upright.
 CARRY = ((0.35, 0.35, 1.05), (0.45, 0.20, 1.05), (0.35, 0.35, 0.95), (0.45, 0.35, 1.05),
          (0.45, 0.20, 0.95), (0.55, 0.20, 1.05), (0.55, 0.05, 1.05))
+# m: the carry spots this near the robot's centre are tried first. Carried 0.55 m out, straight ahead,
+# the mug was struck while the robot drove up to the counter, and the base was spun round 130 deg.
+CARRY_NEAR = 0.5
 TURNS = (0, 15, -15, 30, -30, 45, -45, 60, -60, 90, -90, 180)  # deg
 STRAIGHT_SLACK = (math.radians(20), 0.04)  # rad, m: a straight path may turn and move the gripper this
                                            # much more than the straight lines it follows

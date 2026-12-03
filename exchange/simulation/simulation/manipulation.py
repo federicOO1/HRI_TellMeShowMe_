@@ -494,12 +494,20 @@ class Manipulator:
     def carry(self, step: Step) -> bool:
         """The held object above the front of the base, upright, to drive with it. Every turn of every
         spot: an object held far from the gripper (the teapot by its handle, 17 cm) reaches the carry
-        spots near the torso only turned well away from the direction of the reach."""
-        spots = targets.carry_spots(self.robot())
-        n = len(targets.TURNS)
-        m, why = self._search(spots, "carry", "carry", turns=n, max_tries=n * len(spots), room_first=True)
+        spots near the torso only turned well away from the direction of the reach. The spots within
+        targets.CARRY_NEAR of the robot's centre come first, wrist room or not; the ones further out
+        only if none of those works (see CARRY_NEAR)."""
+        robot = self.robot()
+        spots = targets.carry_spots(robot)
+        near = [s for s in spots if math.dist(s[:2], robot.position[:2]) <= targets.CARRY_NEAR]
+        n, m, whys = len(targets.TURNS), None, []
+        for group in (near, [s for s in spots if s not in near]):
+            m, why = self._search(group, "carry", "carry", turns=n, max_tries=n * len(group), room_first=True)
+            if m is not None:
+                break
+            whys.append(why)
         if m is None:
-            return step(f"carry ({why})", False)
+            return step(f"carry ({'; further out: '.join(whys)})", False)
         return self._run(m.trajectories, "carry", step)
 
     def plan_place(self, target: str) -> tuple[Motion | None, str]:

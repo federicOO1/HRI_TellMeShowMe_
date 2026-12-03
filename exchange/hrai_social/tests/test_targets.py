@@ -247,6 +247,12 @@ def test_carried_objects_are_above_the_counter_and_close_to_the_base(scene):
         assert math.hypot(x - robot.position[0], y - robot.position[1]) <= 0.6
 
 
+def test_the_carry_spots_tried_first_are_near_the_body_on_the_arms_side():
+    near = [p for p in t.CARRY if math.hypot(p[0], p[1]) <= t.CARRY_NEAR]
+    assert len(near) >= 3 and {p[2] for p in near} == {0.95, 1.05}
+    assert all(p[1] >= 0.2 for p in near)            # not across the robot's front
+
+
 @pytest.mark.parametrize("place, blocked", [("kitchen_table", True), ("kitchen_counter", True),
                                             ("armchair", False), ("dock", False)])
 def test_the_robot_steps_back_from_the_table_and_the_counter(scene, place, blocked):
