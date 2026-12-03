@@ -15,10 +15,15 @@ controls that stand in for perception: who is speaking, what they point at, the 
     /voice on|off   /reset   /help   /quit
 
 Every handled line returns a TurnRecord, which the views render and the log stores.
+
+The robot is the mock by default. The social node of step 11 (hrai_social/ros/node.py) runs the same
+session with the simulated TIAGo (`TabletSession(robot=RosRobot(...))`), and the console reaches it
+over ROS (`python -m hrai_social.tablet --robot ros`, hrai_social/ros/tablet.py).
 """
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, time
 from pathlib import Path
@@ -61,13 +66,23 @@ def make_robot(kind: str, world) -> RobotAPI:
     if kind == "mock":
         return MockRobot(world, seed=0)
     if kind == "ros":
-        raise SystemExit("The ROS backend (RosRobot, step 11) is not written yet: use --robot mock.")
+        raise SystemExit("RosRobot runs inside the social node: start `ros2 run hrai_social social_node`, "
+                         "then `python -m hrai_social.tablet --robot ros`.")
     raise SystemExit(f"unknown robot backend '{kind}'")
 
 
 class TabletSession:
-    def __init__(self, robot: str = "mock", db: str | Path = ":memory:", history: bool = True):
-        self.robot_kind = robot
+    """`robot`: "mock", or a RobotAPI that lives as long as the session (the social node's RosRobot).
+    Such a robot is not replaced on /reset: its reset(world) puts the objects back (in Gazebo).
+
+    `on_heard`, if set, is called with a first TurnRecord (speaker, utterance, gesture) before the robot
+    acts on an utterance: a remote tablet shows who was heard while the robot is still moving."""
+
+    live = False   # whether the robot speaks while a line is handled (see ros/tablet.py)
+
+    def __init__(self, robot: str | RobotAPI = "mock", db: str | Path = ":memory:", history: bool = True):
+        self.robot_kind = robot if isinstance(robot, str) else type(robot).__name__
+        self._backend = None if isinstance(robot, str) else robot
         fresh = str(db) == ":memory:" or not Path(db).expanduser().exists()
         self.memory = Memory.open(db, seed_users=build_users().values())
         if history and fresh:
@@ -77,10 +92,26 @@ class TabletSession:
         self.speaker = NONNA
         self.pointing: str | None = None
         self.unsure: tuple[str, ...] | None = None
-        self.reset_world()
+        self.on_heard: Callable[[TurnRecord], None] | None = None
+        if self._backend is not None:
+            self.robot = self._backend   # already in its world; the node starts and resets it
+            self._new_dialogue()
+        else:
+            self.reset_world()
 
-    def reset_world(self) -> None:
-        self.robot = make_robot(self.robot_kind, build_world())
+    def reset_world(self) -> bool:
+        """A new world (memory kept). False if the robot could not put everything back."""
+        ok = True
+        if self._backend is None:
+            self.robot = make_robot(self.robot_kind, build_world())
+        else:
+            reset = getattr(self._backend, "reset", None)
+            ok = bool(reset(build_world())) if reset is not None else True
+            self.robot = self._backend
+        self._new_dialogue()
+        return ok
+
+    def _new_dialogue(self) -> None:
         self.dialogue = DialogueManager(self.robot, self.memory, self.rules)
         self.ids = SpeakerIdentifier(self.memory.profiles.users)
 
@@ -107,9 +138,12 @@ class TabletSession:
         if self.unsure is not None:
             who = self.ids.identify([Evidence("voice", {u: 0.5 for u in self.unsure})])
         pointing, self.pointing, self.unsure = self.pointing, None, None
+        label = speaker if isinstance(who, str) else "uncertain"
+        if self.on_heard is not None:
+            self.on_heard(self._stamp(TurnRecord("utterance", text, utterance=text, pointing=pointing,
+                                                 speaker=label, state="acting")))
         reply = self.dialogue.hear(text, who, pointing)
-        rec = TurnRecord("utterance", text, utterance=text, pointing=pointing,
-                         speaker=speaker if isinstance(who, str) else "uncertain",
+        rec = TurnRecord("utterance", text, utterance=text, pointing=pointing, speaker=label,
                          said=reply.said, state=reply.state.value, events=reply.events)
         if reply.state is State.WAIT_CONSENT and self.dialogue.preview.pending is not None:
             plan = self.dialogue.preview.pending.plan
@@ -179,13 +213,32 @@ class TabletSession:
             out.append(f"procedures owned: {snap.get('procedures_owned')}")
             rec.world["snapshot"] = snap
         elif cmd == "reset":
-            self.reset_world()
-            out.append("world reset (memory kept)")
+            ok = self.reset_world()
+            out.append("world reset (memory kept)" if ok else
+                       "world reset (memory kept), but the arm could not be tucked: check the robot")
         elif cmd in ("voice", "quit", "q", "exit"):
             out.append(cmd)  # handled by the console, which owns the voice and the loop
         else:
             out.append(f"unknown command '/{cmd}' (/help)")
         return self._stamp(rec)
+
+    # --- what the console needs (also from a remote session) ------------------------------
+
+    def names(self) -> dict[str, str]:
+        """First names by user id, for the views."""
+        return {uid: u.name.split()[0] for uid, u in self.memory.profiles.users.items()}
+
+    def snapshots(self) -> dict[str, dict]:
+        """What the robot knows about each person (written next to the log at the end)."""
+        return {uid: self.memory.snapshot(uid) for uid in self.memory.profiles.users}
+
+    def state(self) -> dict:
+        """Who speaks next, and what the next line carries: the console's prompt."""
+        return {"speaker": self.speaker, "pointing": self.pointing,
+                "unsure": list(self.unsure) if self.unsure is not None else None, "names": self.names()}
+
+    def close(self) -> None:
+        self.memory.close()
 
     # --- helpers --------------------------------------------------------------------------
 

@@ -316,7 +316,7 @@ The representation has a **general part**, valid in any home, and a **task-speci
 - Speaker uncertain between Nonna and Luca → merged profile (youngest age, lowest trust, all restrictions, no ownership) → knife refused, Nonna's mug needs confirmation.
 - "The usual tea" + clock before 16:00 + family rule → confirmation instead of execution.
 
-**Trust update:** `trust ← clip(trust + α·approvals − β·rejections − γ·interruptions + δ·explicit statements)`. Approvals, rejections and interruptions ("stop", "wait") come from the social-signal interpreter. Explicit statements are sentences such as "you can just do it" or "always ask me first".
+**Trust update:** `trust ← clip(trust + α·approvals − β·rejections − κ·corrections − γ·interruptions ± δ·explicit statements)`. Approvals, rejections, corrections and interruptions ("stop", "wait") come from the social-signal interpreter. A rejection means the proposal was wrong; a correction only adds context the robot could not perceive ("it's hot, take it by the handle"). Explicit statements are sentences such as "you can just do it" or "always ask me first". The weights are calibrated so that trust follows the robot's reliability (functional validation, experiment 4): α = 0.03, β = 0.12, κ = 0.02, γ = 0.15, δ = 0.30. An error weighs four times an approval, so trust rises only while the robot is wrong in less than about one proposal in five, and the previews come back when it becomes unreliable. The first weights (α = 0.08, β = 0.05) let trust rise even at 30 % wrong proposals.
 
 ### 4.4 Primitives (built by us)
 
@@ -386,7 +386,7 @@ The core of `hrai_social` has no ROS dependency, so it is developed and tested o
 - **Moving person:** `ros2 run simulation person_walker` moves `walking_person` back and forth across the living room (x = 1 m, y from −2.2 to 2.2 m, 0.4 m/s), crossing the path between the dock and the door. It is a kinematic model moved through `/set_entity_state` (plugin `gazebo_ros_state` in the world) and not a Gazebo `<actor>`, because actors are invisible to the laser. A kinematic model walks through the robot and shoves it, which the wheel odometry does not see, and AMCL gets lost; so the person waits while its next step would bring it within 0.9 m of the robot (centre to centre), then walks on. It can be paused with `ros2 param set /person_walker enabled false`.
 - **Grasping:** `simulation/grasps.py` computes candidate poses of the gripper for each kind of grasp (side, handle, top) from the object's shapes in the world file and its pose in Gazebo (ground-truth perception). The first candidate MoveIt can reach is kept: collision-free IK at the grasp, a straight approach, an OMPL plan from the current arm pose. `simulation/arm.py` is the client of move_group's services and actions. The plan is computed before it runs, so it can be previewed. When the gripper closes, the object is attached: the `object_attacher` node keeps it at the gripper with `/set_entity_state` and switches its gravity off (IFRA_LinkAttacher is not in the image). This simplification is stated in the report. `tools/pick_check.py` checks every grasp from the table and counter approach poses.
 - **Place and handover:** `simulation/manipulation.py` plans a place (a free spot on a table, the counter or the tray, chosen by `targets.py`, then a straight descent) or a handover (the object held out towards the person at a comfortable distance from the body). It keeps only poses that the gripper can leave after letting go. A held object moves along straight lines, or by OMPL with a constraint that keeps it upright. At a handover, `object_attacher` passes the object to the person's model.
-- **Social node:** `hrai_social/ros/robot.py` (`RosRobot`) implements `RobotAPI` with Nav2 and the motions above. Each motion is planned when the social layer asks for a plan; the preview shows it in RViz (the planned trajectory and markers on the object and the target), and it runs only after consent. `ros2 run hrai_social social_node` listens for utterances; `ros2 run hrai_social tablet` is the typed front end.
+- **Social node:** `hrai_social/ros/robot.py` (`RosRobot`) implements `RobotAPI` with Nav2 and the motions above. Each motion is planned when the social layer asks for a plan; the preview shows it in RViz (the planned trajectory and markers on the object and the target), and it runs only after consent. `ros2 run hrai_social social_node` runs the tablet's session with `RosRobot`; `ros2 run hrai_social tablet` is the same tablet as on the laptop (views, voice, log, video script), talking to the node.
 - **Launch:** `ros2 launch simulation nav.launch.py world_name:=home`, then `ros2 run simulation person_walker`, then the `hrai_social` node. On machines without a GPU: `start_tiago_cpu.sh`.
 
 ### 5.3 Libraries
@@ -406,9 +406,10 @@ ROS 2 Humble, Nav2 (`nav2_simple_commander`), MoveIt 2 (move_group's services an
 | Map generated from `home.world`, `nav.launch.py` per world, base odometry calibration | Done: Nav2 round trip dock → table → counter → armchair → dock, 4/4 goals with the person walking |
 | Dialogue manager: template intents (EN/IT), reference resolution with pointing and memory, clarification, refusal with offer to call, uncertain speaker, routines | Done (166 tests passing in total) |
 | Coaching: lessons in EN/IT, steps recorded only if executed, routine owner vs. author, recall, permissions | Done (196 tests passing in total) |
-| Tablet CLI | To do |
+| Tablet: live console with a user view and an inner-state view, voice, JSONL log and memory snapshots, video script; the same tablet drives the mock robot and TIAGo in Gazebo | Done |
+| Functional validation (§6.3): references, norms, speaker uncertainty, cost of previews; trust calibrated after it | Done: 52/52 requests resolved or asked, 42/42 unsafe requests refused, 0/142 safe ones refused |
 | Grasping: grasp poses from the world's shapes, MoveIt client (IK, straight approach, OMPL plan computed before it runs), object attachment | Done: from the table and counter approach poses, 13 of the 16 allowed grasps are planned, and 7 of 7 picks succeed (204 tests passing in total) |
-| `RosRobot`, ROS node, place and handover | To do |
+| `RosRobot` and the social node: Nav2, pick, place on a table, the counter or the tray, handover, head, preview in RViz before consent | Written (282 tests passing in total); the interactions are being checked in Gazebo |
 | Video, report | To do |
 
 ---
@@ -464,6 +465,8 @@ Scripts run on the mock backend (and, where it matters, in simulation) to produc
 | **H2** | With previews, users' trust correlates more strongly with the robot's actual reliability. |
 | **H3** | Adaptive gating needs less time and fewer interventions than always previewing, with no significant drop in wrong actions caught. |
 | **H4** | Memory-based clarification raises perceived intelligence and likeability (Godspeed) compared with a random choice when a request is ambiguous. |
+
+In simulation, with simulated users (functional validation, experiment 4), H3 already holds for a reliable robot: adaptive gating asks for about a quarter fewer consents than always previewing. For an unreliable robot, once trust is calibrated, it executes about as few wrong actions as always previewing. The study must show whether people behave like the simulated users.
 
 ### 7.2 Variables
 

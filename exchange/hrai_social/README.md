@@ -70,7 +70,8 @@ perception the simulation does not have:
 Options: `--voice auto|say|piper|espeak|off` (auto: Piper if `$PIPER_MODEL` is set, else
 macOS `say`, else espeak), `--db FILE` to keep the memory between sessions, `--log DIR`
 (default `runs/latest`: `turns.jsonl` with every turn, `memory_snapshot.json` at the end),
-`--robot mock` (today; `ros` once `RosRobot` exists).
+`--robot mock` (in this process) or `--robot ros` (TIAGo in Gazebo, through the social node: run
+`ros2 run hrai_social social_node`, then `ros2 run hrai_social tablet`, in the simulation's container).
 
 `scripts/video_demo.txt` is the script of the video: interactions 1–5 in order.
 

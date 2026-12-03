@@ -103,10 +103,11 @@ The social layer on the simulated robot (step 11), with the simulation above run
 ln -sfn /root/exchange/exchange/hrai_social /root/sim_ws/src/hrai_social
 cd /root/sim_ws && colcon build --packages-select simulation hrai_social && source install/setup.bash
 ros2 run hrai_social social_node             # waits for Nav2, puts the objects back, tucks the arm
-ros2 run hrai_social tablet                  # second shell: type what people say, read the replies
+ros2 run hrai_social tablet                  # second shell: the tablet, = python -m hrai_social.tablet --robot ros
+ros2 run hrai_social tablet --script /root/exchange/exchange/hrai_social/scripts/video_demo.txt   # the video script
 ```
 
-On the tablet, one line per utterance: `nonna: Bring me my mug`, `luca: Bring me that cup -> red_mug` (Luca points at the red mug), `luca|nonna @armchair: Give me the knife` (an unclear voice from the armchair), `/reset` (objects back, a new symbolic world, memory kept), `/clock 16:30`. The reply shows what the robot says and its inner state (speaker, reference, rule layer, gate, trust, what it holds, where it is). The preview ("show me") appears in RViz: the planned arm motion (display "Preview", `/hri/preview`) and the plan's sentence, the gripper's path and where the object will be put down ("Preview markers", `/hri/markers`). Utterances wait in a queue while the robot moves, so a "stop" takes effect when the current motion ends.
+The tablet is the same as on the laptop (see "Tablet and functional validation" below): the same lines (`Bring me my mug`, `@luca Give me the bowl`, `/point red_mug`, `/unsure`, `/time 16:30`, `/move luca armchair`, `/where`, `/memory nonna`, `/reset`), views, voice, log and script. The session runs in the social node, with TIAGo in Gazebo; the tablet shows who was heard as soon as the node starts on a line, and each of the robot's sentences as the robot says it, while it moves. `/reset` also puts the objects back in Gazebo. The node keeps the session between tablets (who speaks next, a pending gesture): restart the node for a clean start. The memory is the node's (parameter `memory_db`; empty: fresh at each start). The preview ("show me") appears in RViz: the planned arm motion (display "Preview", `/hri/preview`) and the plan's sentence, the gripper's path and where the object will be put down ("Preview markers", `/hri/markers`). Lines wait in a queue while the robot moves, so a "stop" takes effect when the current motion ends.
 
 `world_name:=home` must resolve to our world: the package registers itself as `pal_gazebo_worlds_private`, which `pal_gazebo` searches first. PAL ships its own `home.world`, so if the `simulation` package is not built and sourced, PAL's flat loads instead.
 
@@ -152,7 +153,7 @@ Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 core
 | 8 | Coaching: teaching a routine step by step, recall, permissions | Done | `hrai_social/coaching/` |
 | 9 | Tablet: live console with user view, inner-state view, voice, JSONL log and snapshots, video script | Done | `hrai_social/tablet/`, `scripts/video_demo.txt` |
 | 10 | Functional validation (report §6.3): references, norms, speaker uncertainty, gating cost; trust calibrated after it | Done | `hrai_social/validation/` |
-| 11 | ROS backend (`RosRobot`, Nav2, MoveIt) and ROS node | To do | `hrai_social/robot_api/`, `hrai_social/ros/` |
+| 11 | ROS backend (`RosRobot`: Nav2, MoveIt pick, place, handover, head, RViz preview) and the social node, driven by the tablet | Written; interactions being checked in Gazebo (see "Where we left off") | `hrai_social/ros/`, `exchange/simulation/simulation/` |
 | — | Map of `home.world`, `nav.launch.py` per world, base odometry calibration, Nav2 round trip | Done (see below) | `exchange/simulation/` |
 | — | Grasping: grasp poses, MoveIt client, object attachment, pick check from the table and counter | Done; checked in Gazebo (see below) | `exchange/simulation/simulation/`, `tools/pick_check.py` |
 | — | Video, report | To do | |
@@ -238,8 +239,8 @@ Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 core
     - Head: the head controller looks at the person spoken to and at the object picked.
     - The symbolic world is updated by the actions: what the robot holds, where each object is (on a place, on the tray, in the gripper, with a person), where the robot is. Poses come from Gazebo.
     - A plan carries the trajectories MoveIt computed for it. The preview publishes them before anything moves.
-  - `node.py`: the node. It handles JSON utterances one at a time from a queue in its main loop, and replies with the inner state.
-  - `tablet.py`: the typed front end.
+  - `node.py`: the node. It runs the tablet's session (`tablet/session.py`) with `RosRobot` instead of the mock, handles the typed lines one at a time from a queue in its main loop, and answers each with the turn's record.
+  - `tablet.py`: the tablet's link to the node (`RemoteSession`, the messages on `/hri/utterance`, `/hri/reply`, `/hri/tablet_state`). The console of `hrai_social.tablet` uses it with `--robot ros`, and shows the robot's sentences from `/hri/robot_says` as they come.
 - `simulation/manipulation.py` plans first and runs later, so the social layer can show a motion before asking:
   - pick: reach, open, approach, close, attach, lift, then carry the object upright above the front of the base;
   - place on a table, the counter or the tray: above a free spot, straight down, let go, retreat, tuck;
@@ -268,7 +269,7 @@ Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 core
 - Voice: Piper if installed (`$PIPER_MODEL`), otherwise macOS `say`, otherwise espeak; on its own thread, so the console never waits.
 - Every turn is logged to `runs/latest/turns.jsonl`, with a memory snapshot at the end: material for the report's inner representation (§6.2).
 - `scripts/video_demo.txt` replays interactions 1–5 in the order of the video (`--script … --pace 1`).
-- The robot behind it is a parameter: `--robot mock` today, `--robot ros` once `RosRobot` exists (step 11).
+- The robot behind it is a parameter: `--robot mock` (in the same process), or `--robot ros`, the simulated TIAGo through the social node (step 11, see "How to run").
 
 **Functional validation** (`hrai_social/validation/`, step 10, `python -m hrai_social.validation`). Seeded, under a second; writes `validation_results/validation_results.md` (tables for the report) and `.json`.
 
@@ -286,7 +287,7 @@ What the validation found, and what was changed:
 
 Limits: experiments 3–4 use simulated users and cue models (they show the design's trade-offs, not what people would do: that is the study of §7); the household rules of experiment 2 are restated by the same team, so they catch slips in the code, not mistakes in the rules.
 
-To update in `PROJECT_PROPOSAL.md` at the next merge: the trust formula of §4.3 (with the correction event) and hypothesis H3, now supported in simulation for a reliable robot.
+`PROJECT_PROPOSAL.md` was updated at the merge into `sim-world-remote`: the trust update of §4.3 (with the correction event and the calibrated weights), and a note under the hypotheses on H3, supported in simulation for a reliable robot.
 
 ## Runtime check in Gazebo (30 November 2026)
 
@@ -390,6 +391,8 @@ MoveIt logs an error at start for the CHOMP planner, which is not installed (OMP
 | The torso's trajectory is written directly (smooth, 0.03 m/s), not planned; its end state is checked for collisions, allowing contacts with what was just let go | OMPL refuses to start while the open gripper still touches the mug it has released ("Found a contact between 'blue_mug' and 'gripper_link'"), so the arm stayed stuck at the mug after a place |
 | A single straight segment that starts to flip is cut where it leaves the line (`targets.on_segment`), and counts only that far | Straight up after letting go was fine for 9 cm and then rolled the wrist over. The first 9 cm were enough to clear the mug |
 | After letting go, the fingertips end 1 cm above what was let go, at least 3 cm up | The less the arm has to rise, the less it nears a wrist roll |
+| The social node runs the tablet's own session with `RosRobot`; the tablet sends it the typed lines | One tablet, one set of commands, one script and one log for the mock and for Gazebo. The node keeps the motions in one thread, and the console waits for each turn, showing the robot's sentences as it says them |
+| The carry spots within 0.5 m of the robot's centre, on the arm's side, are tried first; the ones further out only if none of those works | With the wrist-room ordering below, the mug was carried 0.55 m out, straight ahead. Driving up to the counter, the mug was struck and tilted 7°, then the base spun 130° in 2 s (faster than Nav2 drives it) and `arm_5` was forced at 2 rad/s: Nav2 "arrived" 78 cm away. The same route with the mug carried near the body, on the arm's side, went through |
 | The carry tries every turn of every spot, and plans paths first to the goals that leave the wrist room; the others wait, best first | The teapot, held 17 cm from the gripper by its handle, reaches the carry spots near the torso only turned 45–130° from the direction of the reach, beyond the 6 turns tried before. The 8 goals found within them had the wrist at a limit, and all 8 paths failed (55 s). The carry pose is where the place and the handover start, so its wrist room counts twice. A place search ordered the same way took 19 s, so place and handover keep the first goal found |
 | In a container, the object is let go high enough for the palm to pass 1 cm over the rims (`targets.place_gap`): 3.5 cm above the tray for the mug held from the side, 1 cm elsewhere | The palm of a side grasp reaches 4 cm below the grasping frame, 1.5 cm above the mug's bottom. Let go 1 cm above the tray, it hit the 4 cm rims: of 156 poses at the tray's 13 nearest spots, 6 had a collision-free IK solution, and the place failed. Let go 3.5 cm above: 116 |
 | The check that the gripper can get clear from a place or handover pose uses exactly the motions of the real retreat (checked straight paths, torso first) | The check accepted an unchecked straight path that the real retreat then refused: the plan passed, and the arm stuck at the mug after letting go |

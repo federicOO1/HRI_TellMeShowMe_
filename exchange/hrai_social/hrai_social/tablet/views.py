@@ -45,14 +45,23 @@ def speaker_label(rec: TurnRecord, names: dict[str, str]) -> str:
     return names.get(rec.speaker, rec.speaker or "?")
 
 
-def tablet_view(rec: TurnRecord, names: dict[str, str], s: Style) -> list[str]:
+def said_rows(text: str, s: Style) -> list[str]:
+    """One sentence of the robot."""
+    return _wrap(text, "  TIAGo: ", s.robot)
+
+
+def tablet_view(rec: TurnRecord, names: dict[str, str], s: Style, echo: bool = True,
+                said: list[str] | None = None) -> list[str]:
+    """`echo`: repeat who said what; `said`: the robot's sentences to show (all of them by default). A
+    remote tablet has already shown both while the robot was acting."""
     if rec.kind == "command":
         return [s.dim(f"  {line}") for line in rec.output]
     lines = []
     gesture = f"  (points at the {rec.pointing.replace('_', ' ')})" if rec.pointing else ""
-    lines += _wrap(f"{rec.utterance}{gesture}", f"  {speaker_label(rec, names)}: ", s.person)
-    for text in rec.said:
-        lines += _wrap(text, "  TIAGo: ", s.robot)
+    if echo:
+        lines += _wrap(f"{rec.utterance}{gesture}", f"  {speaker_label(rec, names)}: ", s.person)
+    for text in rec.said if said is None else said:
+        lines += said_rows(text, s)
     if rec.preview:
         p = rec.preview
         grasp = f", {p['grasp']} grasp" if p.get("grasp") else ""

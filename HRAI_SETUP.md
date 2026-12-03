@@ -218,7 +218,7 @@ rviz2 -d /app/exchange/rviz/booster.rviz
 
 ## 6. Tell Me, Show Me: the social layer on a laptop (no ROS, no GPU)
 
-The robot's social layer (`exchange/hrai_social`) is pure Python and runs on any laptop, macOS included. Its ROS side is reached through the `RobotAPI` interface; until the ROS backend exists, a simulated robot in Python stands in for TIAGo. Details in `exchange/hrai_social/README.md` and `PROGRESS.md`.
+The robot's social layer (`exchange/hrai_social`) is pure Python and runs on any laptop, macOS included. Its ROS side is reached through the `RobotAPI` interface: on a laptop a simulated robot in Python stands in for TIAGo; in the simulation's container the social node drives TIAGo in Gazebo, and the same tablet talks to it (`ros2 run hrai_social tablet`, see `PROGRESS.md`). Details in `exchange/hrai_social/README.md` and `PROGRESS.md`.
 
 ```bash
 cd exchange/hrai_social
