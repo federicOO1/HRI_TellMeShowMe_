@@ -106,12 +106,19 @@ class PersonalObjectNorm(Norm):
 
 
 class ProtectedRoutineNorm(Norm):
+    """General norm: only its owner may change a routine (proposal §4.3).
+
+    Teaching someone a *new* routine is not a change and stays allowed; replacing an
+    existing one is. (`User.protected_routine_owners` is kept in the profile schema but no
+    longer needed: the norm applies to everyone, as validation experiment 2 showed it must.)
+    """
+
     norm_id = "protected_routine"
 
     def evaluate(self, action, requester, users, world):
         if action.type is not ActionType.MODIFY_PROCEDURE or action.owner is None:
             return None
-        if action.owner not in requester.protected_routine_owners:
+        if action.owner == requester.user_id:
             return None
         owner = users[action.owner].name if action.owner in users else action.owner
         return self._verdict(

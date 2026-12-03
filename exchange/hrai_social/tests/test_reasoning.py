@@ -259,3 +259,15 @@ def test_routine_runs_directly_for_high_trust(dm, memory, robot):
     memory.profiles.get("nonna").trust = 0.9
     dm.hear("the usual tea", "nonna")
     assert robot.world.obj("tray").location == "nonna"
+
+
+# --- found by validation experiment 1 ------------------------------------------------------
+
+def test_gesture_without_object_words(dm, robot):
+    dm.hear("Give me that", "luca", pointing="bowl")
+    assert robot.world.obj("bowl").location == "luca"
+
+
+def test_polite_request_without_verb(dm, robot):
+    reply = dm.hear("My cup, please", "nonna")
+    assert "Your blue mug." in reply.said

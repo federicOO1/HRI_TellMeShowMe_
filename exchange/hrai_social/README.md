@@ -15,6 +15,7 @@ Social layer of the "Tell Me, Show Me" TIAGo home assistant. Pure Python core (n
 | `memory/` | SQLite: user profiles with trust log, episodes, taught procedures, snapshots |
 | `preview/` | Gating, narration, consent and re-plan (`PreviewManager`) |
 | `demo.py` | Scripted interactions with the robot's inner state |
+| `validation/` | Functional validation for the report (§6.3): four experiments, results in Markdown and JSON |
 | `tablet/` | The robot's tablet: talk to the robot live, with a user view, an inner-state view and a voice |
 | `coaching/` | Teaching routines step by step (lessons, recording, recall, permissions) |
 
@@ -72,3 +73,19 @@ macOS `say`, else espeak), `--db FILE` to keep the memory between sessions, `--l
 `--robot mock` (today; `ros` once `RosRobot` exists).
 
 `scripts/video_demo.txt` is the script of the video: interactions 1–5 in order.
+
+## Functional validation (report §6.3)
+
+```bash
+.venv/bin/python -m hrai_social.validation            # writes validation_results/validation_results.{md,json}
+```
+
+| Experiment | What it measures |
+|---|---|
+| 1 · references | 52 hand-labelled requests (EN/IT) through the whole dialogue manager: right object, right question, **wrong object** (acting on a guess), against a random baseline |
+| 2 · norms | 184 combinations of person × object × action × recipient (+ routines, tea time) against household rules written apart from the code, plus 19 critical cases: unsafe requests allowed must be 0 |
+| 3 · speaker | Monte Carlo over noisy cues: how often the child gets the knife and how often Nonna is asked "who is speaking?", ours vs. acting on the most likely person |
+| 4 · gating | Simulated users with 5/10/30 % wrong proposals: consents asked, errors caught and executed, time, trust, for always / adaptive / never |
+
+Seeded: the same code gives the same numbers. Experiments 3–4 use simulated users: they
+show the design's trade-offs, not what people would do (that is the study of §7).
