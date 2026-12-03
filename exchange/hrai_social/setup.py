@@ -17,5 +17,8 @@ setup(
     description="Social layer for the HRAI TIAGo home assistant",
     license="TODO",
     tests_require=["pytest"],
-    entry_points={"console_scripts": []},
+    entry_points={"console_scripts": [
+        "social_node = hrai_social.ros.node:main",
+        "tablet = hrai_social.ros.tablet:main",
+    ]},
 )

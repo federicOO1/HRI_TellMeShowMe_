@@ -441,6 +441,39 @@ Visualization Manager:
       Use Fixed Frame: true
       Use rainbow: true
       Value: true
+    # "Show me": the arm motion the robot plans, played in a loop before the person approves it
+    # (hrai_social/ros/robot.py publishes it on /hri/preview; the robot model comes from the
+    # /robot_description and /robot_description_semantic topics).
+    - Class: moveit_rviz_plugin/Trajectory
+      Color Enabled: false
+      Enabled: true
+      Interrupt Display: true
+      Loop Animation: true
+      Name: Preview
+      Robot Alpha: 0.5
+      Robot Color: 150; 50; 150
+      Robot Description: robot_description
+      Show Robot Collision: false
+      Show Robot Visual: true
+      Show Trail: false
+      State Display Time: 0.05 s
+      Trail Step Size: 1
+      Trajectory Topic: /hri/preview
+      Use Sim Time: false
+      Value: true
+    # The plan's sentence, the gripper's path, where a placed object will be (hri_preview markers).
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: Preview markers
+      Namespaces:
+        {}
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /hri/markers
+      Value: true
   Enabled: true
   Global Options:
     Background Color: 48; 48; 48

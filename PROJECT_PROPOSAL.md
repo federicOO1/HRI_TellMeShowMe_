@@ -356,7 +356,8 @@ exchange/
 ├── simulation/                     # ROS 2 package (ament_python)
 │   ├── worlds/home.world           # furnished flat (generated)
 │   ├── tools/                      # world and map generators, odometry, Nav2 and pick checks
-│   ├── simulation/                 # person_walker, object_attacher, grasps.py, arm.py (MoveIt client)
+│   ├── simulation/                 # person_walker, object_attacher, grasps.py, arm.py (MoveIt client),
+│   │                               # manipulation.py (pick, place, handover), targets.py, head.py
 │   ├── maps/                       # map of home.world (generated from the world)
 │   ├── config/                     # Nav2, RViz (and the SLAM settings of the first attempt)
 │   ├── scripts/calibrate_base.sh   # wheel odometry calibration of the simulated base
@@ -369,8 +370,8 @@ exchange/
     ├── preview/       # gating, narration, consent, re-plan
     ├── reasoning/     # dialogue manager, templates, LLM client, state machine
     ├── coaching/      # recording and replaying taught procedures
-    ├── robot_api/     # RobotAPI interface: MockRobot (done), RosRobot (Nav2/MoveIt)
-    ├── ros/           # the only place that imports rclpy: the ROS node
+    ├── robot_api/     # RobotAPI interface and MockRobot
+    ├── ros/           # the only place that imports rclpy: RosRobot (Nav2, MoveIt), the node, the tablet
     ├── scenario.py    # this family and this flat
     └── tests/         # pytest
 ```
@@ -384,6 +385,8 @@ The core of `hrai_social` has no ROS dependency, so it is developed and tested o
 - **Odometry:** uncalibrated, the base's wheel odometry reports about 30 % more rotation and 7 % more distance than Gazebo's ground truth (the same in PAL's empty world), and Nav2 stopped 30–50 cm and up to 25° from the approach poses. `scripts/calibrate_base.sh`, run by the launch files, sets the wheel separation (× 1.216) and wheel radius (× 0.932) multipliers of `mobile_base_controller`, measured with `tools/odom_check.py`. Both errors drop under 2 %.
 - **Moving person:** `ros2 run simulation person_walker` moves `walking_person` back and forth across the living room (x = 1 m, y from −2.2 to 2.2 m, 0.4 m/s), crossing the path between the dock and the door. It is a kinematic model moved through `/set_entity_state` (plugin `gazebo_ros_state` in the world) and not a Gazebo `<actor>`, because actors are invisible to the laser. A kinematic model walks through the robot and shoves it, which the wheel odometry does not see, and AMCL gets lost; so the person waits while its next step would bring it within 0.9 m of the robot (centre to centre), then walks on. It can be paused with `ros2 param set /person_walker enabled false`.
 - **Grasping:** `simulation/grasps.py` computes candidate poses of the gripper for each kind of grasp (side, handle, top) from the object's shapes in the world file and its pose in Gazebo (ground-truth perception). The first candidate MoveIt can reach is kept: collision-free IK at the grasp, a straight approach, an OMPL plan from the current arm pose. `simulation/arm.py` is the client of move_group's services and actions. The plan is computed before it runs, so it can be previewed. When the gripper closes, the object is attached: the `object_attacher` node keeps it at the gripper with `/set_entity_state` and switches its gravity off (IFRA_LinkAttacher is not in the image). This simplification is stated in the report. `tools/pick_check.py` checks every grasp from the table and counter approach poses.
+- **Place and handover:** `simulation/manipulation.py` plans a place (a free spot on a table, the counter or the tray, chosen by `targets.py`, then a straight descent) or a handover (the object held out towards the person at a comfortable distance from the body). It keeps only poses that the gripper can leave after letting go. A held object moves along straight lines, or by OMPL with a constraint that keeps it upright. At a handover, `object_attacher` passes the object to the person's model.
+- **Social node:** `hrai_social/ros/robot.py` (`RosRobot`) implements `RobotAPI` with Nav2 and the motions above. Each motion is planned when the social layer asks for a plan; the preview shows it in RViz (the planned trajectory and markers on the object and the target), and it runs only after consent. `ros2 run hrai_social social_node` listens for utterances; `ros2 run hrai_social tablet` is the typed front end.
 - **Launch:** `ros2 launch simulation nav.launch.py world_name:=home`, then `ros2 run simulation person_walker`, then the `hrai_social` node. On machines without a GPU: `start_tiago_cpu.sh`.
 
 ### 5.3 Libraries

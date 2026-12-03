@@ -43,6 +43,8 @@ class Plan:
     approach: str = ""
     description: str = ""
     waypoints: list[tuple[float, float, float]] = field(default_factory=list)
+    # What the backend planned, kept until execute() (RosRobot: the arm's trajectories).
+    motion: object = field(default=None, repr=False, compare=False)
 
 
 @dataclass

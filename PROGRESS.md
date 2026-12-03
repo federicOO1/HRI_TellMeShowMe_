@@ -63,6 +63,18 @@ ros2 run simulation person_walker                      # in a second shell: dock
 python3 /root/exchange/exchange/simulation/tools/pick_check.py   # grasps from the table and counter (about 10 min)
 ```
 
+The social layer on the simulated robot (step 11), with the simulation above running:
+
+```bash
+# inside the container: add hrai_social to the workspace and build it next to simulation
+ln -sfn /root/exchange/exchange/hrai_social /root/sim_ws/src/hrai_social
+cd /root/sim_ws && colcon build --packages-select simulation hrai_social && source install/setup.bash
+ros2 run hrai_social social_node             # waits for Nav2, puts the objects back, tucks the arm
+ros2 run hrai_social tablet                  # second shell: type what people say, read the replies
+```
+
+On the tablet, one line per utterance: `nonna: Bring me my mug`, `luca: Bring me that cup -> red_mug` (Luca points at the red mug), `luca|nonna @armchair: Give me the knife` (an unclear voice from the armchair), `/reset` (objects back, a new symbolic world, memory kept), `/clock 16:30`. The reply shows what the robot says and its inner state (speaker, reference, rule layer, gate, trust, what it holds, where it is). The preview ("show me") appears in RViz: the planned arm motion (display "Preview", `/hri/preview`) and the plan's sentence, the gripper's path and where the object will be put down ("Preview markers", `/hri/markers`). Utterances wait in a queue while the robot moves, so a "stop" takes effect when the current motion ends.
+
 `world_name:=home` must resolve to our world: the package registers itself as `pal_gazebo_worlds_private`, which `pal_gazebo` searches first. PAL ships its own `home.world`, so if the `simulation` package is not built and sourced, PAL's flat loads instead.
 
 Check that Nav2 is up: about 30–40 s after the start the launch output shows `[start_nav2] lifecycle_manager_localization: map_server amcl active` and the same for `lifecycle_manager_navigation` and its seven nodes. The lifecycle managers run with `autostart: False`, and `scripts/start_nav2.sh` asks them to start a few seconds later. With autostart, under heavy load (seen on WSL with software rendering, 2 launches out of 3) a node logged `failed to send response to /<node>/change_state (timeout)`, and the manager that had called it waited forever: the node had changed state, but the reply was lost. If a manager still does not finish, the script makes the remaining transitions itself (`[start_nav2] ... active (without lifecycle_manager_...)`). Lost replies to the scripts' own `ros2` calls (`is_active`, `set_parameters`) are expected: the scripts check the effect and retry.
@@ -184,6 +196,37 @@ Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 core
   - Changing an existing routine goes through the rule layer: Luca may not change Nonna's routines.
 - **Demo.** `python -m hrai_social.demo` runs interactions 1, 2, 3, 4 (coaching, family rule, recall) and 5 from natural sentences, a trust/gating table and the memory snapshot, on the mock robot.
 
+### Social layer on the simulated robot (step 11)
+
+- `hrai_social/ros/` is the only part of `hrai_social` that imports ROS (a test checks it).
+  - `robot.py`: **`RosRobot`**, the same `RobotAPI` as `MockRobot`.
+    - Navigation: Nav2. Before driving off, the robot steps back 20 cm if a table or the counter is right in front of it.
+    - Arm: MoveIt, through `simulation/manipulation.py`.
+    - Head: the head controller looks at the person spoken to and at the object picked.
+    - The symbolic world is updated by the actions: what the robot holds, where each object is (on a place, on the tray, in the gripper, with a person), where the robot is. Poses come from Gazebo.
+    - A plan carries the trajectories MoveIt computed for it. The preview publishes them before anything moves.
+  - `node.py`: the node. It handles JSON utterances one at a time from a queue in its main loop, and replies with the inner state.
+  - `tablet.py`: the typed front end.
+- `simulation/manipulation.py` plans first and runs later, so the social layer can show a motion before asking:
+  - pick: reach, open, approach, close, attach, lift, then carry the object upright above the front of the base;
+  - place on a table, the counter or the tray: above a free spot, straight down, let go, retreat, tuck;
+  - handover: hold the object out to the person, who takes it (`object_attacher` passes it to the person's link), retreat, tuck.
+
+  What stands on an object is attached with it (the tray's load). Paths for a held object try, in order:
+  1. a straight line;
+  2. up-over-down;
+  3. plain OMPL, kept only if the object stays within 20° of its starting tilt at every other point of the plan (forward kinematics);
+  4. OMPL with the upright constraint (`targets.upright_box`), at most 3 times per search, because it takes seconds and seldom finds a path.
+
+  Every straight path is checked with forward kinematics before it runs (`targets.follows`). A path that flips the wrist is refused; if it has a single segment, it is cut where the flip starts (`targets.on_segment`). The lift after a grasp and the move straight up after letting go use the torso first (`Arm.up`), then the arm.
+- `simulation/targets.py` (pure Python, tested) decides where a held object goes:
+  - free spots on a support, clear of other objects and of the tray's rims;
+  - the carry pose;
+  - the handover point, at a comfortable distance from the person's body;
+  - the head angles to look at something;
+  - whether furniture is right in front of the robot.
+- `simulation/head.py` turns the head.
+
 ## Runtime check in Gazebo (30 November 2026)
 
 `home.world` was loaded in Gazebo Classic 11 with ROS 2 Humble, in an amd64 container emulated on the Mac. The TIAGo image could not be built there.
@@ -268,6 +311,30 @@ MoveIt logs an error at start for the CHOMP planner, which is not installed (OMP
 | The approach that runs is the one planned from the pre-grasp | Recomputed from where the arm stopped, the straight path drifted to another wrist pose and stopped at 86 % (tray) |
 | After letting go: straight up until the fingers are above the object, then tuck; the gripper closes only when clear | Backing off along the approach failed for the bowl (path 93 %), and the tuck then closed the fingers around it and threw it 62 cm. If the gripper cannot get clear, the check stops |
 | The check lifts up to 8 cm, and at least 3 cm | At the back of the counter the arm reaches only 5–7 cm higher (the tray) |
+| Motions are planned when the social layer asks for a plan and run only after consent; the plan carries the trajectories (`Plan.motion`) | The preview shows exactly what will run, and nothing moves before the person agrees |
+| Handover distances are the gripper's (0.44–0.56 m from the robot centre), not the object's | A mug held by the handle is 14 cm further out than the gripper. Offered at 0.55 m, the gripper was at 0.41 m with the torso, arm_2, the elbow and arm_6 at their joint limits, and could neither back off nor rise after Nonna took it |
+| A place or handover pose is kept only if the gripper can get clear from it (straight up or back, checked when planning) | Same incident: the plan reached a pose that the arm could not leave |
+| Before a handover the base turns towards the person (if more than 20° off) | Reaching across to Luca at −53°, the arm could not retreat after the handover |
+| After a handover, if the arm still cannot get clear, the base backs off 15 cm and the arm tucks; the handover counts as done once the person holds the object | The open gripper leaves the way it came. Before, the robot said "I couldn't hand over the mug" while Nonna held it |
+| The robot steps back 20 cm from a table or the counter before driving off, and before tucking if the folded arm would hit the table | Turning in place right in front of the table, the base drifted into it and Nav2 gave up after 159 s; too close to the table, the tucked arm (`arm_3_link`) collides with it |
+| On the tray (a container), the nearest corners are tried first, with every rotation of the held object about the vertical | The tray is at the edge of the arm's reach: from the counter, only a few poses near the robot, with the object turned 60–90°, have an IK solution |
+| The descent of a place is recomputed from where the path to the spot ends | A straight path can end in another arm configuration than the IK one, and move_group refuses a trajectory that does not start where the arm is |
+| A reset waits 2 s for what was let go to settle before tucking, and tucks again once the objects are back | Released from Nonna's hand, the mug fell past the open fingers while the arm tried to tuck |
+| Utterances are queued and handled between motions | One thread, no nested spinning of the node. A "stop" takes effect when the current motion ends (open point) |
+| A straight path that will run is checked with FK at every other point: the gripper may turn at most 20° and move at most 4 cm more than the straight lines ask (`targets.follows`) | MoveIt's IK meets the asked poses only at the 1 cm steps. When it switches to another arm configuration between two steps, the joints move straight from one to the other. A turn of 7° ran `arm_5` and `arm_7` from one joint limit to the other, and the mug went upside down and back. Once the held object was swept into the robot's own links: joint speeds of 33 rad/s, the base shoved, the odometry and then AMCL lost. Humble's move_group (2.5.10) ignores the absolute jump thresholds of the request (`revolute_jump_threshold`), and the relative one is unreliable on short paths |
+| Grasps that leave the wrist room come first: `arm_5` and `arm_7` at least 0.4 rad from their limits, `arm_6` at least 0.4 rad from 0 (`targets.wrist_room`); otherwise the first reachable grasp | The mug and the teapot were grasped with `arm_7` at its limit and `arm_6` at 0.18 (`arm_5` and `arm_7` nearly lined up). Turning them towards the carry pose was then possible only by the full roll of the wrist that the check above now refuses, and both carries failed |
+| `navigate_to` succeeds only if the robot really is at the approach pose (Gazebo), not only when Nav2 says so | With AMCL lost, Nav2 "arrived" 152 cm and 180° away, and the social layer went on as if the robot were at the counter |
+| A plain OMPL plan for a held object is kept only if forward kinematics shows the object within 20° of its starting tilt at every other point; otherwise OMPL with the upright constraint | Unchecked, plain OMPL turned the mug upside down on the way to the carry pose. OMPL with the constraint seldom finds a path (3 failures of about 3 s each before one carry). Many IK goals for a turned object are a full roll of the wrist away from the arm (`arm_5` and `arm_7` turn only 120° each way): plans to those tipped the object 140–178°, plans to the others kept it within 14°. The check keeps the second kind |
+| Straight up after letting go, and the lift after a grasp: the torso first, as far as it goes, then the arm | Straight up with the arm from a wrist near its limits rolled the wrist over after about 9 cm. The torso raises the gripper exactly vertically, without moving the wrist |
+| The torso's trajectory is written directly (smooth, 0.03 m/s), not planned; its end state is checked for collisions, allowing contacts with what was just let go | OMPL refuses to start while the open gripper still touches the mug it has released ("Found a contact between 'blue_mug' and 'gripper_link'"), so the arm stayed stuck at the mug after a place |
+| A single straight segment that starts to flip is cut where it leaves the line (`targets.on_segment`), and counts only that far | Straight up after letting go was fine for 9 cm and then rolled the wrist over. The first 9 cm were enough to clear the mug |
+| After letting go, the fingertips end 1 cm above what was let go, at least 3 cm up | The less the arm has to rise, the less it nears a wrist roll |
+| The carry tries every turn of every spot, and plans paths first to the goals that leave the wrist room; the others wait, best first | The teapot, held 17 cm from the gripper by its handle, reaches the carry spots near the torso only turned 45–130° from the direction of the reach, beyond the 6 turns tried before. The 8 goals found within them had the wrist at a limit, and all 8 paths failed (55 s). The carry pose is where the place and the handover start, so its wrist room counts twice. A place search ordered the same way took 19 s, so place and handover keep the first goal found |
+| In a container, the object is let go high enough for the palm to pass 1 cm over the rims (`targets.place_gap`): 3.5 cm above the tray for the mug held from the side, 1 cm elsewhere | The palm of a side grasp reaches 4 cm below the grasping frame, 1.5 cm above the mug's bottom. Let go 1 cm above the tray, it hit the 4 cm rims: of 156 poses at the tray's 13 nearest spots, 6 had a collision-free IK solution, and the place failed. Let go 3.5 cm above: 116 |
+| The check that the gripper can get clear from a place or handover pose uses exactly the motions of the real retreat (checked straight paths, torso first) | The check accepted an unchecked straight path that the real retreat then refused: the plan passed, and the arm stuck at the mug after letting go |
+| The upright constraint is centred half way through the turn, and allows each of the gripper's two other axes as much as the turn needs | MoveIt measures the tolerances about the gripper's own axes. A gripper even slightly off vertical also turns about them when it turns about the vertical, so a goal turned 90° could break the constraint, and OMPL gave up at once. Up to 10° of gripper tilt, the box still refuses an object tipped more than 40° (tested) |
+| The node gives `BasicNavigator` the robot's true pose as the initial pose, used only if AMCL has published none yet | `waitUntilNav2Active()` otherwise publishes the origin (the dock): restarted with the robot at the counter, the node left AMCL 4.5 m off and every drive failed |
+| The held object's pose in the gripper is measured after the grasp (gripper pose from the joints, object from Gazebo), not taken from the planned grasp | The arm and base settle a little away from the planned grasp; the place spots and handover distances are computed from where the object really is |
 
 ## Open points
 
