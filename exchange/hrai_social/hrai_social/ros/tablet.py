@@ -63,6 +63,7 @@ class RemoteSession:
 
     def __init__(self, node_name: str = "hrai_tablet") -> None:
         import rclpy
+        from rclpy.executors import SingleThreadedExecutor
         from rclpy.node import Node
         from std_msgs.msg import String
 
@@ -80,7 +81,12 @@ class RemoteSession:
         self.on_heard = self.on_said = None
         self._cond = threading.Condition()
         self._next, self._waiting, self._result = 0, None, None
-        threading.Thread(target=rclpy.spin, args=(self.node,), daemon=True).start()
+        # An executor of our own, so that close() can stop it before the node goes: destroying
+        # a node while rclpy.spin waits on it aborts the process.
+        self._executor = SingleThreadedExecutor()
+        self._executor.add_node(self.node)
+        self._spin = threading.Thread(target=self._executor.spin, daemon=True)
+        self._spin.start()
 
     def wait_for_node(self, timeout: float | None = None) -> bool:
         """Until the social node listens and has said who speaks (it starts after Nav2 and MoveIt)."""
@@ -119,6 +125,8 @@ class RemoteSession:
         return out
 
     def close(self) -> None:
+        self._executor.shutdown(timeout_sec=2.0)
+        self._spin.join(timeout=2.0)
         self.node.destroy_node()
         self._rclpy.try_shutdown()
 
