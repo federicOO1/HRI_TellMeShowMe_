@@ -270,6 +270,8 @@ My suggestion: one interface with the cache. Choose the backend by what the repo
 - **Best understanding with the least setup**: the Claude API.
 - **Both**: the comparison table is worth a paragraph in the Results.
 
+**Chosen on 4 December: Ollama only.** No API key can be handed to the professor, and a model on the laptop keeps the family's sentences in the house. The model is qwen3:8b on the RTX 4090 (thinking off, temperature 0, answer fixed by the JSON schema): about 0.55 s per sentence once loaded. The work is on the branch `ollama-parser`; the results are validation experiment 6.
+
 ---
 
 ## Sources
