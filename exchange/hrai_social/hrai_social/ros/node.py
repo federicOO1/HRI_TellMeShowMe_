@@ -14,8 +14,9 @@ it (see hrai_social/ros/robot.py).
 
 Parameters: memory_db (SQLite file, kept between runs; empty: a fresh memory with the family's seeded
 history at each start), reset (put the objects back at start, default true), llm (off, replay or live:
-the LLM fallback parser of reasoning/llm.py; default $HRAI_LLM, else off; Ollama is reached at
-127.0.0.1:11434, the container shares the host's network).
+the LLM fallback parser of reasoning/llm.py; default $HRAI_LLM, else off). $HRAI_LLM_HOST says where
+Ollama listens: from the simulation's container under Docker Desktop (Windows, Ollama in WSL) it is
+http://host.docker.internal:11434, not 127.0.0.1.
 
 Lines are queued and handled one at a time, in the main loop: while the robot moves, the next ones wait
 (a "stop" during a motion is handled when the motion ends).

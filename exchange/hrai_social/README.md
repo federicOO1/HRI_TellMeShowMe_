@@ -105,8 +105,12 @@ mkdir -p ~/.local/ollama && curl -fsSL https://ollama.com/download/ollama-linux-
 ```
 
 The first answer after loading takes about a minute; then about half a second on an RTX 4090.
-In the simulation's container the node reaches Ollama on the host (`ros2 run hrai_social
-social_node --ros-args -p llm:=live`), since the container shares the host's network.
+In the simulation's container under Docker Desktop (Windows), Ollama running in WSL is not at
+127.0.0.1 but at `host.docker.internal`:
+
+```bash
+HRAI_LLM_HOST=http://host.docker.internal:11434 ros2 run hrai_social social_node --ros-args -p llm:=live
+```
 
 ## Functional validation (report §6.3)
 

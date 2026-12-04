@@ -183,9 +183,11 @@ def main(argv: list[str] | None = None) -> None:
         session = TabletSession(robot=a.robot, db=a.db, llm=llm_parser.make(a.llm))
     voice = Voice(a.voice)
     console = Console(session, a.view, voice, None if a.no_log else Path(a.log), color)
+    llm_mode = ("the node's" if a.robot == "ros"        # set by the node's parameter, not here
+                else getattr(getattr(session, "llm", None), "mode", "off"))
     print(console.style.head("TIAGo tablet · Tell Me, Show Me") +
           console.style.dim(f"   (voice: {voice.engine}; robot: {a.robot}; "
-                            f"llm: {getattr(getattr(session, 'llm', None), 'mode', 'off')}; /help for commands)"))
+                            f"llm: {llm_mode}; /help for commands)"))
     try:
         if a.script:
             for raw in Path(a.script).read_text(encoding="utf-8").splitlines():
