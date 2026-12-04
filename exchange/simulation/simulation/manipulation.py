@@ -44,6 +44,7 @@ RETREAT_BACK = 0.12  # m, straight back (away from the object) after letting go
 REST_LIFT = 0.003    # objects go in the planning scene this much above their support
 PRE_PLACE = 0.06     # m, the descent to a place starts this much above it
 MAX_TRIES = 60       # IK attempts when searching for a handover pose (6 turns per spot)
+HANDOVER_WIDER_SECS = 40.0  # s, at most, for the wider handover search (its 660 poses without IK took 36 s)
 PLACE_TRIES = 150    # for a place, all the turns of each spot (the tray is at the edge of the reach)
 UPRIGHT_PLANNING = 5.0  # s, OMPL with the held object kept upright
 OMPL_PER_SEARCH = 3     # plans with the upright constraint per search (they take seconds and seldom succeed)
@@ -382,11 +383,14 @@ class Manipulator:
 
     def _search(self, spots: list[tuple], kind: str, step_name: str, pre_up: float = 0.0,
                 leave: bool = False, back_first: bool = False, turns: int = 6,
-                max_tries: int = MAX_TRIES, room_first: bool = False) -> tuple[Motion | None, str]:
+                max_tries: int = MAX_TRIES, room_first: bool = False, person: tuple | None = None,
+                deadline: float | None = None) -> tuple[Motion | None, str]:
         """A motion that brings the held object to one of `spots` (positions, world), turned about the
         vertical so that the arm reaches naturally. With `pre_up`, the motion ends with a straight descent
         of that height (a place), else it is one move. With `leave`, only poses the gripper can get clear
-        from after letting go (see _can_leave).
+        from after letting go (see _can_leave). With `person` (a handover, world position), not the poses
+        whose backing off after letting go would move the open gripper towards the person
+        (targets.back_towards). With `deadline` (s), no new pose is looked at after that long.
 
         With `room_first`, the path (the slow part, seconds when it fails) is planned at once only for
         goals that leave the wrist room (targets.wrist_room, as for grasps); the others wait until every
@@ -406,10 +410,11 @@ class Manipulator:
         obj_now = gripper_now * self.hold
         top_now = max((self.top_of(o) for o in self.held if o in self.gz), default=obj_now.position[2])
         tried = 0
-        failed = {"no IK": 0, "no way down": 0, "no way out after letting go": 0, "no path": 0,
-                  "no descent from the path's end": 0}
+        failed = {"backing off towards the person": 0, "no IK": 0, "no way down": 0,
+                  "no way out after letting go": 0, "no path": 0, "no descent from the path's end": 0}
         ompl_left = OMPL_PER_SEARCH
         later = []
+        out_of_time = False
 
         def attempt(goal, goal_pose, g, obj_t, down) -> Motion | None:
             nonlocal ompl_left
@@ -431,12 +436,20 @@ class Manipulator:
                           tried=tried, secs=time.monotonic() - t0)
 
         for at in spots:
+            if out_of_time:
+                break
             for angle in targets.turns(gripper_now.orientation, robot.position[:2], at)[:turns]:
                 if tried == max_tries:
+                    break
+                if deadline is not None and time.monotonic() - t0 > deadline:
+                    out_of_time = True
                     break
                 tried += 1
                 obj_t = targets.turned(obj_now, at, angle)
                 g = targets.gripper_for(obj_t, self.hold)
+                if person is not None and targets.back_towards(g.orientation, at, person) > targets.BACK_TOWARDS:
+                    failed["backing off towards the person"] += 1
+                    continue
                 sol = self.arm.ik(base * g, start, timeout=0.1)
                 if sol is None:
                     failed["no IK"] += 1
@@ -473,7 +486,8 @@ class Manipulator:
             if m is not None:
                 return m, ""
         why = ", ".join(f"{k} {v}" for k, v in failed.items() if v)
-        return None, f"no pose found for the {step_name} ({tried} tried: {why})"
+        late = f"; stopped after {deadline:.0f} s" if out_of_time else ""
+        return None, f"no pose found for the {step_name} ({tried} tried: {why}{late})"
 
     def _can_leave(self, state: RobotState, top: float, back_first: bool) -> bool:
         """Whether, at `state`, the gripper can get clear of what it lets go of (its top at `top`, world) by
@@ -564,8 +578,20 @@ class Manipulator:
             return False
         return self.release(step)
 
-    def plan_handover(self, person: str) -> tuple[Motion | None, str]:
-        """How to hold the object out to `person` (a model in Gazebo), from where the robot is."""
+    def plan_handover(self, person: str, fallback: bool = True,
+                      on_fallback: Callable[[], None] | None = None) -> tuple[Motion | None, str]:
+        """How to hold the object out to `person` (a model in Gazebo), from where the robot is. `why` is
+        empty when the first search found the motion.
+
+        The first search looks at MAX_TRIES poses: the 10 spots at 0.85 m, the gripper 0.44-0.48 m out,
+        turned -30..+45 deg. Once (4 December) it found nothing usable: the bowl grasped at -45 deg and
+        carried at one of the far carry spots, 55 of 60 poses without IK, 5 with IK but no way out or no
+        path, while the same handover had worked twice that day (a probe with the same grasp and carry later
+        found a pose: KDL's single-seed IK fails there only some of the time). Then, with `fallback` (after
+        calling `on_fallback`, for the robot to say why it waits), a wider search: every spot, the ones
+        nearest to where the object is held first, with every turn up to 90 deg (the half turn would put the
+        gripper between the object and the person), for at most HANDOVER_WIDER_SECS. Both leave out the poses
+        whose backing off after letting go would move the open gripper towards the person."""
         if not self.held:
             return None, "the gripper holds nothing"
         if person not in self.gz:
@@ -580,7 +606,17 @@ class Manipulator:
         spots = targets.handover_spots(robot, self.gz[person].position, targets.footprint(self.models[person][1]), hold)
         if not spots:
             return None, f"{person} is too close or too far"
-        m, why = self._search(spots, "handover", "handover", leave=True, back_first=True)
+        where = self.gz[person].position
+        m, why = self._search(spots, "handover", "handover", leave=True, back_first=True, person=where)
+        if m is None and fallback:
+            if on_fallback is not None:
+                on_fallback()
+            n = targets.TURNS.index(180)  # the turns before the half turn: up to 90 deg (TURNS goes by size)
+            near = sorted(spots, key=lambda s: math.dist(s, obj.position))
+            m, more = self._search(near, "handover", "handover", leave=True, back_first=True, person=where,
+                                   turns=n, max_tries=n * len(near), deadline=HANDOVER_WIDER_SECS)
+            why = (f"found by the wider search at its try {m.tried}, after: {why}" if m is not None
+                   else f"{why}; then, every spot with every turn up to 90 deg: {more}")
         if m is not None:
             m.target = person
         return m, why

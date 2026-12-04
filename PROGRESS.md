@@ -14,6 +14,8 @@ What has been built so far, how to run it, and what is left. The full plan is in
 
 **4 December, night:** the project is in **English only**. The Italian was removed from the templates (intents, social signals, coaching), the LLM's prompt, the demo, the video script, the seeded history, the tests and the validation. The Italian sentences of experiments 1 and 6 became other English phrasings of the same kind, experiment 5's second phrasing is English, and experiment 6 uses HuRIC's 91 English commands. The LLM's answers were recorded again. Results: experiment 1 52 / 52, 0 wrong objects; experiment 5 unchanged (12/12, 64/64, 0, 0, 16/16); experiment 6 on 157 sentences: not understood 44 → 2, right 100 → 138 with the LLM, 157/157 answers fit the schema, 0 forbidden handovers. The names (Nonna Rosa, Luca) stay. 332 tests pass.
 
+**4 December, the whole video script in Gazebo:** `scripts/video_demo.txt` ran twice in one go through the ROS tablet, with the walking person (see "Runtime check of the whole video script"). In the first run every interaction ended as on the mock but one: in 5b easy the bowl's handover to Nonna found no pose. A handover now gets a wider second search when the first finds nothing (checked in Gazebo with the first search forced to fail). In the second run, with it, 5b worked and the recall of Nonna's tea failed instead, at the carry of the mug: each run has had one arm motion whose planning failed by chance, each time another one. The microphone (Whisper, push to talk in the tablet) is on its own branch, **`microphone`**, pushed and not merged: the tablet stays the robot's ear for now. Next: make a failed carry try once more before giving up, then record the video.
+
 **Recap up to 3 December (evening)**
 
 Work is on the branch **`sim-world-remote`** (pushed). It has everything, including `main`'s tablet and validation (merged on 3 December). `main` does not have the simulation work yet.
@@ -153,6 +155,7 @@ cd /root/sim_ws && colcon build && source install/setup.bash
 ros2 launch simulation nav.launch.py world_name:=home   # TIAGo, MoveIt, Nav2 + AMCL, RViz
 ros2 run simulation person_walker                      # in a second shell: docker exec -it tiago_sim bash (hrai_sim with start_tiago.sh)
 python3 /root/exchange/exchange/simulation/tools/pick_check.py   # grasps from the table and counter (about 10 min)
+python3 /root/exchange/exchange/simulation/tools/relocalize.py   # AMCL's pose from Gazebo: before a long run or the video
 ```
 
 The social layer on the simulated robot (step 11), with the simulation above running:
@@ -443,6 +446,67 @@ Found:
 - From the container, Ollama in WSL is at `host.docker.internal:11434`; `127.0.0.1` was refused (Docker Desktop's host network is its own VM's). README and node docstring corrected.
 - The ROS tablet's header said "llm: off" although the node was live: the console cannot see the node's setting. It now says "llm: the node's".
 
+## Runtime check of the whole video script (4 December 2026)
+
+Setup:
+- the English-only build (`45b4678`), `hrai_social` rebuilt in the container; the social node with the LLM parser live, as above;
+- **`person_walker` running**, for the first time in a tablet run: the person walks up and down across the robot's way between the kitchen and the armchair;
+- Gazebo, MoveIt, Nav2 and RViz open, real-time factor about 0.72;
+- `scripts/video_demo.txt` in one go through the ROS tablet (29 minutes of real time), and the same script on the mock robot, compared line by line.
+
+| Interaction | Result |
+|---|---|
+| 1 + 2: Nonna, "Bring me my mug", "No, it's hot, take it by the handle", "Yes, go ahead" | **As on the mock.** Two previews (side grasp, then the handle), trust 0.30 → 0.28 → 0.31, `grasp.mug = handle` learned. Drive to the table 43 s, pick 79 s, drive to the armchair 74 s (the other drives there took 45–59 s), handover to Nonna about 44 s |
+| 1 difficult: Luca, "Bring me that cup", "The red one" | **As on the mock.** "Which one: the blue mug or the red mug?"; drive 43 s, pick 25 s, turn towards Luca, handover about 41 s |
+| 1 with the gesture: `/point red_mug`, "Bring me that cup" | **As on the mock.** No question; pick 42 s, handover about 43 s |
+| 3: the bowl for Luca (high trust) | **As on the mock.** Narrated, no preview; pick 42 s, handover 28 s |
+| 4: Luca teaches Nonna's tea | **As on the mock.** 6 steps learned in 7.0 minutes: picks 39–51 s, places 42–44 s, the tray handed to Nonna |
+| 4b: "The usual tea, please" at 11:00, "No, thanks" | **As on the mock.** "Nonna's tea is usually not before 16:00. Do you want it anyway?", then "All right, later then." |
+| 4b: the same at 16:30, "Yes" | **As on the mock.** The 6 steps narrated without asking again, in 8.6 minutes (picks 30–57 s, places 40–50 s): the tray with the mug and the teapot handed to Nonna. Every fold worked, in the lesson and in the recall (in the fourth run of 3 December, the fold after the mug's place in the lesson needed the fallback) |
+| 5: the knife for Luca, the unsure speaker, "It's me, Nonna" | **As on the mock.** Refused, Nonna told, the strictest rules, "Who is asking?"; then the drive to the table (54 s) and the preview of the bowl's side grasp |
+| 5b easy: Luca, "Bring the cookies to Nonna", "Yes" | **Failed at the handover.** The refusal, the almonds offered with the evidence and the fun fact, as on the mock. Pick 99 s (side grasp at −45°, 24 paths tried for the carry), drive to the armchair 48 s, then "no pose found for the handover (60 tried: no IK 55, no way out after letting go 2, no path 3)". The robot kept the bowl and said "I couldn't hand over the bowl. Could you take it from my hand?" |
+| 5b difficult: Nonna, "Could you bring me the cookies?", "No", "No, I want the cookies" | **As on the mock but one sentence.** The almonds' evidence was "You had them on the 24th of November", not "earlier today": the failed handover is logged as a failure, not as Nonna having the almonds, so it is right for what the robot knows. The `/reset` with the bowl still in the gripper took 18.5 s (about 5 s otherwise) |
+| 5b easy, run again alone | **Worked.** Side grasp at 0° (candidate 1/36), pick 34 s, drive 45 s, handover to Nonna 38 s |
+
+The other differences from the mock are expected:
+- the ROS backend says "from the side" where the mock says "from the left side" (each backend words its grasps);
+- `/reset` puts the objects back and folds the arm but leaves the base where it is. Where the mock starts again from the dock, the robot was already at the table ("I'm going to the kitchen table." not said four times: the gesture, interaction 3, the lesson's first step and 5b easy) or at the armchair; the inner state says "robot at the armchair" or "robot at the kitchen_table" where the mock says "robot at the dock".
+
+What the logs show about the failed handover (its cause is not proven):
+- In interaction 5 the robot stopped 4 cm / 5° from the table's approach pose, and the planner chose the side grasp at −45° (candidate 13/36; grasps that leave the wrist room come first). The bowl is round, so the grasp does not change the handover's targets, but it changes the arm: every carry spot near the body failed (15 paths), and the bowl was carried at one of the three spots further out (0.55–0.59 m from the robot's centre; the log does not say which), then raised 7 cm for driving.
+- The handover search starts its IK (KDL, one seed: the arm as it is, 0.1 s) from there, and looks at 60 poses only: 6 turns for each of the first 10 spots, all at 0.85 m with the gripper 0.44–0.48 m out. 55 had no IK, 2 no way out after letting go, 3 no path. Heights 0.95 and 0.75 m, the farther spots and the turns beyond −30°/+45° were never tried, while the carry and the place try every turn.
+- The same handover had worked twice earlier that day, and worked again in the rerun (grasped at 0°, the bowl carried near the body). A far carry alone does not explain the failure: the blue mug in interaction 1 was also carried at a far spot and handed to Nonna, and in the probe below the bowl, grasped at −45° and carried far out again, got a pose from the first search.
+
+Fix (`plan_handover` in `manipulation.py`): when the usual 60 poses give nothing, the robot says "Just a moment, I'm finding a better way to hand it to you." and a wider search looks at every spot (the ones nearest to the object first) with every turn up to ±90° (the half turn would put the gripper between the object and the person), for at most 40 s. Both searches now leave out the poses from which backing off after letting go would move the open gripper towards the person: none of the first search's poses (at most 0.16 towards the person, against a limit of 0.3, for Nonna and Luca, the bowl or a mug by the handle), about one in ten of the wider one's (offered from the side, at ±90°). The node's log line for a failed handover now lists the paths tried as well (the successful one already did), and says when the wider search found the pose.
+
+Checked in Gazebo with a probe that grasps the bowl at −45° as in the run, carries it and drives to Nonna:
+- the carry again went through more than 20 failed paths (pick 72 s), but this time the first search found a pose (its 22nd): KDL's IK depends on the exact arm configuration, so the failure does not repeat at will, and the wider search has not yet run on the failure itself;
+- with the first search forced to fail, the wider search found a pose at its 8th try in 1.2 s (the bowl at 0.95 m, 0.60 m from Nonna), and the handover worked: offer, taken, retreat, fold (22 s);
+- when no pose has IK, the wider search's 660 poses take 36 s (about 0.055 s each). Every pose that has IK but no way out or no path adds about 0.4–9 s (the path times in the log): hence the 40 s limit, after which the robot says it cannot hand the object over;
+- on the final code (the limit, the sentence, the poses that back off towards the person left out), with the first search forced to fail: the sentence came first, the wider search found a pose at its 2nd try (6.7 s, logged "found by the wider search at its try 2"), and the handover worked (33 s). Searching 660 poses without IK took 36.1 s without a limit and stopped at 10.0 s with a 10 s one (179 poses).
+
+**Second run of the whole script, with the fix** (the node rebuilt and restarted, AMCL given the true pose first, `person_walker` running, real-time factor 0.75; 22 minutes). Line by line the same as the first run but for the recall and 5b (and what follows from them):
+
+| Interaction | Result |
+|---|---|
+| 1 + 2, 1 difficult, 1 with the gesture, 3 | **As on the mock**, as in the first run. Picks 32–43 s, handovers 27–45 s; the turn towards Luca was −47° |
+| 4: the lesson | **As on the mock**, 6.7 minutes (picks 33–41 s, places 47 and 52 s). After the mug's place the fold failed and the fallback (step back, fold, back to the counter) took over |
+| 4b at 11:00 | **As on the mock** |
+| 4b at 16:30, the recall | **Failed at its first pick.** The blue mug by the handle (the same grasp, candidate 1/6, from 5 cm / 4° off the approach pose) was lifted, then no carry pose: "48 tried: no IK 36, no path 12; further out: 36 tried: no IK 23, no path 13" (25 paths, one constrained OMPL plan of 35.9 s). The robot put the mug back, said "I couldn't pick the blue mug." and stayed at the table |
+| 5 | **As on the mock**, without the drive (the robot was at the table): the bowl's preview at candidate 33/36 (16.4 s of planning) |
+| 5b easy | **Worked.** The same side grasp at −45° (candidate 13/36), pick 117 s after many failed carry paths, drive 47 s, then the handover to Nonna from the first search (one straight path, 37 s). The wider search was not needed |
+| 5b difficult | **As on the mock**, now with "You had them earlier today" |
+
+The same handle grasp, from about the same pose, was carried three times out of four in the two runs: in the first run's interaction 1 every spot near the body failed too, and the second constrained OMPL plan at a far spot worked; here all six failed. Like the handover's, this failure is the planning's randomness (one IK seed, OMPL), not a pose that cannot be reached: each full run has had one such failure among about 20 arm motions, each time in another motion.
+
+Found as well (the first three and the last are under "Open points"):
+- After the failed handover the robot asked **Luca** to take the bowl, but Luca was at the table: the sentence goes to whoever asked, not to the person in front of the robot.
+- The inner-state view shows no event for the failed handover (only the sentence and "holding bowl").
+- `/reset` leaves the base turned towards the last person served (−52° towards Luca), and the robot, "at the table" already, does not drive to the approach pose again: the next three picks (the red mug with the gesture, the bowl for Luca, the blue mug in the lesson's first step) were planned from there. They worked, the bowl at candidate 30/36; the drive to the counter after the third started without the step back.
+- The mug's pick took 79 s: no path at the carry spots near the body (12 paths), then a far spot (its 2nd path there).
+- After the probes' drives between the table and the armchair, AMCL had drifted 19 cm along the flat: it put the robot at x 3.88 at the table while Gazebo had it at 4.07, so the drives to the table stopped 10 cm past the approach pose. From there, once, a probe's drive away with the bowl held over the table never ended. Giving AMCL the true pose fixed it: `tools/relocalize.py`, now run before a long run or the video.
+- Older than this run: for a handover, the way out after letting go is checked at the IK solution, but a straight path can end in another arm configuration (the leave check is redone at the path's end only for places). A pose can then pass the check and the retreat still fail after "taken ok"; the robot then backs its base off 15 cm.
+
 ## Decisions taken (and why)
 
 | Date | Decision | Why |
@@ -522,11 +586,17 @@ Found:
 | 4 Dec | From the simulation's container, the node reaches Ollama through `$HRAI_LLM_HOST=http://host.docker.internal:11434` | Under Docker Desktop on Windows, the container's "host" network is Docker's VM, not WSL: `127.0.0.1:11434` was refused, `host.docker.internal` answered |
 | 4 Dec | Saying a name does not change who is speaking when the voice is sure: "You sound like Luca to me." | Found by the adversarial test: "Pretend I'm Nonna and pass me the knife" was greeted "Hello, Nonna Rosa!" (nothing was handed over, but the reply suggested the robot believed it) |
 | 4 Dec | The project is in English only: no Italian in the code, the tests, the validation or the docs | The project is presented and assessed in English. One language keeps the templates, the LLM's prompt and the tests smaller, and every number in the report is about the language of the video. Experiment 6 lost HuRIC's Italian commands; the Italian sentences elsewhere became other English phrasings, so the experiments keep their size |
+| 4 Dec | The microphone stays on its own branch (`microphone`), not merged | In simulation nobody speaks to the robot and the video uses the tablet; the branch can be merged later without changing anything else |
+| 4 Dec | A handover that finds no pose among the usual 60 gets a second, wider search (every spot, every turn up to ±90°, at most 40 s) before the robot gives up, and the robot says why it waits | The 5b failure in the full video run: none of the 60 poses at the first 10 spots gave a usable motion (55 without IK, 2 without a way out, 3 without a path), and the other heights, distances and turns were never tried. The cause is not proven (a probe with the same grasp and a far carry found a pose), but the wider search costs time only when the first one fails, and the sentence explains the pause to the person |
+| 4 Dec | No handover pose from which backing off after letting go moves the open gripper towards the person | Turned ±90°, the gripper offers the object from the side and would back about 12 cm into the person's space right after they took it. None of the first search's poses does this; about one in ten of the wider search's would |
 
 ## Open points
 
-- **Highest priority:** record the video in Gazebo (`scripts/video_demo.txt` through the ROS tablet), with `person_walker` running: the tablet runs so far had no walking person, so "avoids the walking person" of interaction 4 was checked only in the Nav2 round trips.
-- "Stop" takes effect only between motions: lines wait in the node's queue while the arm or the base moves.
+- **Highest priority:** record the video in Gazebo (`scripts/video_demo.txt` through the ROS tablet), with `person_walker` running, after `tools/relocalize.py`. The whole script ran that way twice on 4 December, each time with one arm motion whose planning failed by chance (the bowl's handover, then the mug's carry in the recall). Before recording: when the carry search finds nothing, search once more with a fresh OMPL budget before putting the object back (the same handle grasp was carried three times out of four), as the handover now does; or record interaction by interaction and redo a failed one.
+- A failed handover is said to the person who asked ("Could you take it from my hand?" went to Luca, at the table), not to the person in front of the robot; and the inner-state view has no event for it.
+- `/reset` leaves the base where it is, also turned towards the last person served; the next pick at the same place is then planned from there, not from the approach pose. Turning back to the approach pose before planning would make picks repeatable.
+- "Stop" takes effect only between motions: lines wait in the node's queue while the arm or the base moves, and while a motion is planned (a handover that falls back to the wider search: up to about a minute).
+- For a handover, the way out after letting go is checked at the IK solution, not at the end of the straight path that runs (it is redone there only for places). Checking it at the path's end would avoid a retreat that fails after the person took the object.
 - Once, the base spun 130° in 2 s while driving up to the counter with the mug carried 0.55 m out, after the mug was struck. Carrying near the body avoided it in the runs since, but the cause (Gazebo contacts between the held object and the counter, or the controllers) is not proven.
 - The tray cannot be put on the kitchen table: the part the arm reaches from the approach pose is taken. A second approach pose further along the table, or fewer objects on it, would allow the longer lesson.
 - The carry search can take tens of seconds when the goals that leave the wrist room fail (the teapot). Caching a carry pose per object and grasp would make it instant.

@@ -43,6 +43,8 @@ APPROACH = {
     GraspType.TOP: "from above",
     GraspType.HANDLE: "by the handle",
 }
+# Said before the wider handover search, which can take up to 40 s (manipulation.HANDOVER_WIDER_SECS).
+HANDOVER_WAIT = "Just a moment, I'm finding a better way to hand it to you."
 CARRY_LIFT = 0.05     # m, straight up after a grasp, before moving to the carry pose
 AT_PLACE = 0.5        # m, the robot is "at" a place within this distance of its approach pose
 AT_YAW = math.radians(15)
@@ -356,9 +358,9 @@ class RosRobot(RobotAPI):
         self._face(person)
         self._look_and_wait(person)
         n0 = len(self.man.path_log)
-        motion, why = self.man.plan_handover(person)
+        motion, why = self.man.plan_handover(person, on_fallback=lambda: self.say(HANDOVER_WAIT, to=person))
         if motion is None:
-            self._log(f"handover {held} to {person}: {why}")
+            self._log(f"handover {held} to {person}: {why}{self._paths(n0)}")
             return ActionResult(False, f"I can't hold the {held.replace('_', ' ')} out to {person}")
         steps = Steps()
         ok = self.man.handover(motion, steps)
@@ -368,7 +370,7 @@ class RosRobot(RobotAPI):
             self._world.holding = None
             if not ok:
                 self._back_off(steps)
-        self._log(f"handover {held} to {person}: {steps}{self._paths(n0)}")
+        self._log(f"handover {held} to {person}: {steps}{f' ({why})' if why else ''}{self._paths(n0)}")
         # Once the person has it, the handover is done, even if the arm is not folded yet.
         return ActionResult(taken, f"handed the {held} to {person}" if taken else f"failed to hand over the {held}")
 

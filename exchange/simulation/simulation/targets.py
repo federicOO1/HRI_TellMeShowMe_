@@ -39,6 +39,9 @@ HANDOVER_HEIGHTS = (0.85, 0.95, 0.75)
 # move back or up to let go (a mug held by the handle at 0.41 m).
 HANDOVER_DISTANCES = (0.48, 0.44, 0.52, 0.56)
 HANDOVER_BEARINGS = (0, 10, -10, 20, -20)  # deg around the direction of the person
+BACK_TOWARDS = 0.3          # a handover pose whose backing off goes more than this towards the person is
+                            # left out (back_towards). To Nonna or Luca: at most 0.16 with the first
+                            # search's turns (up to 45 deg), up to 0.86 with 90 deg (test_targets)
 # Where a held object goes for driving (its origin, in the robot frame): in front of the base on the
 # arm's side (left), where IK finds the most wrist poses (measured with the bowl held from the side),
 # and above the counter top (0.90 m), which the object passes over when the robot stops at the counter.
@@ -309,6 +312,17 @@ def handover_spots(robot: Pose, person: Vec, person_radius: float, hold: float =
                     continue
                 out.append((x, y, h))
     return out
+
+
+def back_towards(gripper_q, at: Vec, person: Vec) -> float:
+    """How much backing the gripper off along its approach axis, after letting go at `at`, moves it towards
+    the person, seen from above: the component of the unit backward move along the direction from `at` to
+    the person (-1 straight away from them, 1 straight at them). Offered from the side (a far turn), the open
+    gripper would back into the person's space just after they took the object."""
+    x = q_rotate(gripper_q, (1.0, 0.0, 0.0))
+    ux, uy = person[0] - at[0], person[1] - at[1]
+    n = math.hypot(ux, uy)
+    return -(x[0] * ux + x[1] * uy) / n if n > 0.0 else 0.0
 
 
 def head_angles(head: Vec, robot_yaw: float, target: Vec) -> tuple[float, float]:

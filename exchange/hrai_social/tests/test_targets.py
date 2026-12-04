@@ -169,6 +169,38 @@ def test_handover_spots_keep_a_comfortable_distance(scene, person, hold):
         assert z in t.HANDOVER_HEIGHTS
 
 
+def test_back_towards():
+    """Backing off along the approach axis: straight at the person is 1, straight away -1, sideways 0."""
+    at, person = (0.0, 0.0, 0.9), (1.0, 0.0, 0.0)
+    assert t.back_towards(q_axis((0.0, 0.0, 1.0), 0.0), at, person) == pytest.approx(-1.0)
+    assert t.back_towards(q_axis((0.0, 0.0, 1.0), math.pi), at, person) == pytest.approx(1.0)
+    assert t.back_towards(q_axis((0.0, 0.0, 1.0), math.pi / 2), at, person) == pytest.approx(0.0, abs=1e-9)
+    assert t.back_towards(q_axis((0.0, 0.0, 1.0), 0.0), person, person) == 0.0
+
+
+@pytest.mark.parametrize("person", [NONNA, LUCA])
+@pytest.mark.parametrize("hold", [0.023, 0.14])   # the bowl held from the side, a mug held by the handle
+def test_only_the_wider_handover_search_has_poses_that_back_off_towards_the_person(scene, person, hold):
+    """The first handover search (10 spots, turns up to 45 deg) never backs the open gripper off towards the
+    person, so leaving those poses out changes nothing there; the wider one (every spot, turns up to 90 deg)
+    has some, a small part of it."""
+    world, models = scene
+    robot = robot_at(world, world.people[person])
+    ppose, pparts = models[person]
+    grip = Pose(robot.apply((0.45, 0.20, 1.05)), robot.orientation)
+    held = Pose((hold, 0.0, -0.05))
+    obj = grip * held
+    spots = t.handover_spots(robot, ppose.position, t.footprint(pparts), hold)
+
+    def back(sp, n):
+        return [t.back_towards(t.gripper_for(t.turned(obj, at, a), held).orientation, at, ppose.position)
+                for at in sp for a in t.turns(grip.orientation, robot.position[:2], at)[:n]]
+    first, wider = back(spots[:10], 6), back(spots, t.TURNS.index(180))
+    assert max(first) < t.BACK_TOWARDS
+    left_out = sum(b > t.BACK_TOWARDS for b in wider)
+    assert 0 < left_out < len(wider) / 5
+
+
 def _rotation_vector(q) -> tuple[float, float, float]:
     x, y, z, w = q if q[3] >= 0 else tuple(-c for c in q)
     n = math.sqrt(x * x + y * y + z * z)
