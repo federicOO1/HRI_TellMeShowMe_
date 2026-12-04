@@ -4,8 +4,10 @@ from pathlib import Path
 
 import pytest
 
+from hrai_social.robot_api import MockRobot
+from hrai_social.scenario import build_history, build_world
 from hrai_social.tablet import Style, TabletSession, Voice, inner_view, tablet_view
-from hrai_social.tablet.__main__ import follow_inner, main
+from hrai_social.tablet.__main__ import Console, follow_inner, main, unsaid
 
 NAMES = {"nonna": "Nonna", "luca": "Luca"}
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "video_demo.txt"
@@ -78,9 +80,41 @@ def test_bad_commands_explain(s, line):
     assert out and not out[0].startswith(("now", "next", "clock", "Luca is"))
 
 
-def test_ros_backend_not_yet():
-    with pytest.raises(SystemExit, match="RosRobot"):
+def test_ros_backend_lives_in_the_social_node():
+    with pytest.raises(SystemExit, match="social_node"):
         TabletSession(robot="ros")
+
+
+class KeptRobot(MockRobot):
+    """A robot the session does not own (the social node's RosRobot): /reset asks it to reset."""
+
+    def __init__(self):
+        super().__init__(build_world(), seed=0)
+        self.resets = 0
+
+    def reset(self, world) -> bool:
+        self.resets += 1
+        self._world = world
+        return False
+
+
+def test_a_robot_given_to_the_session_is_kept_and_reset():
+    robot = KeptRobot()
+    s = TabletSession(robot=robot)
+    assert s.robot is robot and robot.resets == 0           # the node starts it itself
+    s.handle("@luca Give me the bowl")
+    out = s.handle("/reset").output
+    assert s.robot is robot and robot.resets == 1
+    assert "could not be tucked" in out[0]
+    assert s.world.obj("bowl").location == "kitchen_table"
+
+
+def test_heard_comes_before_the_robot_acts(s):
+    seen = []
+    s.on_heard = lambda rec: seen.append((rec.speaker, rec.utterance, rec.state, len(s.robot.log)))
+    s.handle("/point red_mug")
+    s.handle("@luca Bring me that cup")
+    assert seen == [("luca", "Bring me that cup", "acting", 0)]
 
 
 def test_db_persists_between_sessions(tmp_path):
@@ -90,7 +124,7 @@ def test_db_persists_between_sessions(tmp_path):
     a.memory.close()
     b = TabletSession(db=db)
     assert b.memory.profiles.get("nonna").trust == pytest.approx(0.6)
-    assert b.memory.episodes.count() == 6          # history seeded only once
+    assert b.memory.episodes.count() == len(build_history())   # history seeded only once
 
 
 # --- views ----------------------------------------------------------------------------------
@@ -152,6 +186,8 @@ def test_script_replay_writes_log_and_snapshot(tmp_path, capsys):
     said = " ".join(" ".join(t["said"]) for t in turns)
     assert "Thank you, I didn't know the blue mug was hot." in said
     assert "you are a child" in said and "Thank you, Nonna Rosa." in said
+    assert "Shall I bring Nonna the almonds instead?" in said and "Fun fact" in said     # 5b, easy
+    assert "I really can't bring you the cookies" in said                              # 5b, difficult
     snap = json.loads((tmp_path / "memory_snapshot.json").read_text())
     assert snap["nonna"]["preferences"]["grasp.mug"] == "handle"
     assert "nonna_tea" in snap["nonna"]["procedures_owned"]
@@ -167,3 +203,44 @@ def test_inner_mode_without_log_returns(tmp_path):
     lines = []
     follow_inner(tmp_path / "none", color=False, out=lines.append, once=True)
     assert len(lines) == 1
+
+
+# --- console with a robot that speaks while it acts (the social node, hrai_social/ros/tablet.py) ---
+
+class LiveSession:
+    """A TabletSession whose robot says each sentence as it acts, like RemoteSession with the node."""
+
+    live = True
+
+    def __init__(self):
+        self.inner = TabletSession()
+        self.on_heard = self.on_said = None
+        self.inner.on_heard = lambda rec: self.on_heard(rec)
+        say = self.inner.robot.say
+
+        def say_live(text, to=None):
+            say(text, to)
+            self.on_said(text)
+        self.inner.robot.say = say_live
+
+    def __getattr__(self, name):          # speaker, pointing, unsure, names, snapshots, close
+        return getattr(self.inner, name)
+
+    def handle(self, line):
+        return self.inner.handle(line)
+
+
+def test_live_words_are_shown_and_spoken_once(tmp_path):
+    rows = []
+    c = Console(LiveSession(), "tablet", Voice("off"), tmp_path, color=False, out=rows.append)
+    c.step("@luca Give me the bowl")
+    assert rows[0] == "  Luca: Give me the bowl"               # who was heard, before the robot acts
+    assert sum(r.startswith("  Luca:") for r in rows) == 1
+    turn = json.loads((tmp_path / "turns.jsonl").read_text().splitlines()[0])
+    assert len(turn["said"]) >= 2 and c.voice.spoken == turn["said"]   # each sentence spoken once, in order
+    assert sum(r.startswith("  TIAGo:") for r in rows) == len(turn["said"])
+
+
+def test_unsaid_keeps_what_was_not_shown():
+    assert unsaid(["a", "b", "a", "c"], ["a", "c"]) == ["b", "a"]
+    assert unsaid(["a"], []) == ["a"]

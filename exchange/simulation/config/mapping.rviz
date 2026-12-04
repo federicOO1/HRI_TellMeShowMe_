@@ -441,6 +441,41 @@ Visualization Manager:
       Use Fixed Frame: true
       Use rainbow: true
       Value: true
+    # "Show me": the arm motion the robot plans, played in a loop before the person approves it
+    # (hrai_social/ros/robot.py publishes it as robot states on /hri/preview_state; the robot model comes
+    # from the /robot_description and /robot_description_semantic topics). Not MoveIt's Trajectory
+    # display (/hri/preview): it places the robot's root in the map once, when RViz starts, so the
+    # motion was drawn on the dock wherever the robot was. The RobotState display places it every frame.
+    - Class: moveit_rviz_plugin/RobotState
+      Collision Enabled: false
+      Enabled: true
+      Links:
+        All Links Enabled: true
+        Expand Joint Details: false
+        Expand Link Details: false
+        Expand Tree: false
+        Link Tree Style: Links in Alphabetic Order
+      Name: Preview
+      Robot Alpha: 0.5
+      Robot Description: robot_description
+      Robot State Topic: /hri/preview_state
+      Show All Links: true
+      Show Highlights: true
+      Value: true
+      Visual Enabled: true
+    # The plan's sentence, the gripper's path, where a placed object will be (hri_preview markers).
+    - Class: rviz_default_plugins/MarkerArray
+      Enabled: true
+      Name: Preview markers
+      Namespaces:
+        {}
+      Topic:
+        Depth: 5
+        Durability Policy: Volatile
+        History Policy: Keep Last
+        Reliability Policy: Reliable
+        Value: /hri/markers
+      Value: true
   Enabled: true
   Global Options:
     Background Color: 48; 48; 48
@@ -487,25 +522,26 @@ Visualization Manager:
   Views:
     Current:
       Class: rviz_default_plugins/Orbit
-      Distance: 17.832534790039062
+      Distance: 3.5
       Enable Stereo Rendering:
         Stereo Eye Separation: 0.05999999865889549
         Stereo Focal Distance: 1
         Swap Stereo Eyes: false
         Value: false
       Focal Point:
-        X: 0
+        X: 0.4
         Y: 0
-        Z: 0
+        Z: 0.8
       Focal Shape Fixed Size: true
       Focal Shape Size: 0.05000000074505806
       Invert Z Axis: false
       Name: Current View
       Near Clip Distance: 0.009999999776482582
-      Pitch: 0.9903978109359741
-      Target Frame: <Fixed Frame>
+      Pitch: 0.45
+      # The camera follows the robot (the fixed frame stays map: the map is stamped once, at the start).
+      Target Frame: base_footprint
       Value: Orbit (rviz)
-      Yaw: 0.9553978443145752
+      Yaw: 0.8
     Saved: ~
 Window Geometry:
   Displays:

@@ -32,7 +32,7 @@ def dm(robot, memory):
 
 
 def tea():
-    return Procedure(TEA_PROCEDURE, owner="nonna", author="luca", aliases=["the usual tea", "il solito tè"],
+    return Procedure(TEA_PROCEDURE, owner="nonna", author="luca", aliases=["the usual tea"],
                      steps=[Step(ActionType.PICK, obj="tray"),
                             Step(ActionType.PLACE, obj="tray", target="kitchen_table"),
                             Step(ActionType.PICK, obj="blue_mug"),
@@ -47,16 +47,16 @@ def tea():
 
 @pytest.mark.parametrize("text, kind", [
     ("Bring me my mug", IntentKind.BRING),
-    ("Portami la mia tazza", IntentKind.BRING),
-    ("Dammi il coltello", IntentKind.BRING),
+    ("Could you get me my cup", IntentKind.BRING),
+    ("Hand me the knife", IntentKind.BRING),
     ("Stop!", IntentKind.STOP),
     ("You can just do it", IntentKind.MORE_AUTONOMY),
-    ("Puoi fare da solo", IntentKind.MORE_AUTONOMY),
+    ("No need to ask, just do it", IntentKind.MORE_AUTONOMY),
     ("Always ask me first", IntentKind.LESS_AUTONOMY),
-    ("Chiedimi sempre", IntentKind.LESS_AUTONOMY),
+    ("Please always ask", IntentKind.LESS_AUTONOMY),
     ("Let me teach you something", IntentKind.TEACH),
     ("It's me, Nonna", IntentKind.IDENTIFY),
-    ("Sono Luca", IntentKind.IDENTIFY),
+    ("I am Luca", IntentKind.IDENTIFY),
     ("yes", IntentKind.YES),
     ("no", IntentKind.NO),
     ("what a nice day", IntentKind.UNKNOWN),
@@ -67,7 +67,7 @@ def test_intent_kinds(text, kind):
 
 def test_bring_recipient():
     assert parse("Bring the cookies to Nonna", NAMES).recipient == "nonna"
-    assert parse("Porta i biscotti alla nonna", NAMES).recipient == "nonna"
+    assert parse("Take the cookies to Luca", NAMES).recipient == "luca"
     assert parse("Bring me a mug", NAMES).recipient is None
 
 
@@ -77,10 +77,10 @@ def test_procedure_has_priority():
 
 @pytest.mark.parametrize("text, category, color, possessive, deictic", [
     ("my mug", "mug", None, True, False),
-    ("quella tazza", "mug", None, False, True),
+    ("that cup", "mug", None, False, True),
     ("the red one", None, "red", False, False),
-    ("la tazza blu", "mug", "blue", False, False),
-    ("i biscotti", "jar", None, False, False),
+    ("the blue cup", "mug", "blue", False, False),
+    ("the cookies", "jar", None, False, False),
 ])
 def test_object_ref(text, category, color, possessive, deictic):
     ref = object_ref(text)
@@ -97,10 +97,10 @@ def test_my_mug_resolved_from_ownership(dm, robot):
 
 
 def test_that_cup_needs_a_question(dm, robot):
-    reply = dm.hear("Portami quella tazza", "luca")
+    reply = dm.hear("Bring me that cup", "luca")
     assert reply.state is State.CLARIFY
     assert reply.said == ["Which one: the blue mug or the red mug?"]
-    reply = dm.hear("quella rossa", "luca")
+    reply = dm.hear("the red one", "luca")
     assert reply.state is State.IDLE
     assert robot.world.obj("red_mug").location == "luca"
 
@@ -227,7 +227,7 @@ def test_unknown_person(dm):
 # --- autonomy and routines ----------------------------------------------------------------------
 
 def test_autonomy_statements_change_trust(dm, memory):
-    dm.hear("Puoi fare da solo", "nonna")
+    dm.hear("You can just do it", "nonna")
     assert memory.profiles.get("nonna").trust_level.value == "medium"
     dm.hear("Always ask me first", "luca")
     assert memory.profiles.trust_history("luca")[-1].event is TrustEvent.LESS_AUTONOMY
@@ -236,9 +236,9 @@ def test_autonomy_statements_change_trust(dm, memory):
 def test_routine_before_tea_time_needs_confirmation(dm, memory, robot):
     memory.procedures.save(tea())
     robot.world.clock = time(11, 0)
-    reply = dm.hear("Il solito tè, per favore", "nonna")
+    reply = dm.hear("The usual tea, please", "nonna")
     assert reply.state is State.YES_NO and "16:00" in reply.said[0]
-    reply = dm.hear("Sì", "nonna")
+    reply = dm.hear("Yes", "nonna")
     assert robot.world.obj("tray").location == "nonna"
     assert robot.world.obj("teapot").location == "tray"
     assert robot.previews == []                          # approved once, as a whole

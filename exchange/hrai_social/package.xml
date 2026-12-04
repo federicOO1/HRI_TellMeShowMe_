@@ -7,6 +7,15 @@
   <maintainer email="todo@example.com">HRAI team</maintainer>
   <license>TODO</license>
 
+  <!-- Only for hrai_social/ros: the core is pure Python. -->
+  <exec_depend>rclpy</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>visualization_msgs</exec_depend>
+  <exec_depend>moveit_msgs</exec_depend>
+  <exec_depend>nav2_simple_commander</exec_depend>
+  <exec_depend>simulation</exec_depend>
+
   <test_depend>python3-pytest</test_depend>
 
   <export>

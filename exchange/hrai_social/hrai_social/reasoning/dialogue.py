@@ -6,26 +6,35 @@ One conversation state at a time, checked in this order:
     STOP from anyone            -> stop everything
     preview waiting for consent -> PreviewManager.respond, then continue the task
     clarification question      -> "which one?" answered by words or a gesture
-    yes/no question             -> offer to call someone, confirm a family rule, run a routine
+    yes/no question             -> offer to call someone, confirm a family rule, run a routine,
+                                   accept or decline an alternative (negotiation)
     otherwise                   -> parse a new request
 
 A request becomes a queue of actions run one by one; manipulation goes through the
 preview manager (rule layer, gating, consent), the rest is executed directly.
+
+Understanding is the templates first; only what they cannot read goes to the optional LLM
+parser (reasoning/llm.py). What the LLM understood is read back before it counts: a request
+always gets a preview, a routine or a change of autonomy is asked as a question first.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from datetime import datetime
 from enum import Enum
 
 from hrai_social import coaching
 from hrai_social.coaching import CoachingSession, InstrKind
 from hrai_social.knowledge import Decision, RuleLayer, Verdict
+from hrai_social.knowledge.alternatives import DECLINED, Alternatives
 from hrai_social.memory import Memory, TrustEvent
 from hrai_social.models import Action, ActionType, Interaction, Outcome, User, Verbosity
 from hrai_social.perception import SpeakerEstimate, conservative_profile
 from hrai_social.preview import GatingPolicy, Phase, PreviewManager
 from hrai_social.preview.narration import is_uncertain, refusal
-from hrai_social.reasoning.intents import Intent, IntentKind, parse
+from hrai_social.reasoning import llm as llm_parser
+from hrai_social.reasoning import negotiation as nego
+from hrai_social.reasoning.intents import Intent, IntentKind, object_ref, parse
 from hrai_social.reasoning.resolver import narrow, resolve
 from hrai_social.robot_api import PlanningError, RobotAPI
 
@@ -46,7 +55,7 @@ class Reply:
 
 @dataclass
 class _Question:
-    kind: str                 # clarify | call | confirm_rule | confirm_routine
+    kind: str                 # clarify | call | confirm_routine | confirm_autonomy | negotiate
     user: User
     utterance: str
     options: tuple[str, ...] = ()
@@ -61,10 +70,18 @@ _SOURCE_PHRASE = {"ownership": "Your {label}", "preference": "Your {label}, as u
 
 class DialogueManager:
     def __init__(self, robot: RobotAPI, memory: Memory, rules: RuleLayer,
-                 policy: GatingPolicy = GatingPolicy.ADAPTIVE):
+                 policy: GatingPolicy = GatingPolicy.ADAPTIVE,
+                 alternatives: Alternatives | None = None,
+                 llm: llm_parser.LLMParser | None = None):
         self.robot = robot
         self.memory = memory
         self.rules = rules
+        self.policy = policy
+        # None: templates only. Otherwise the fallback for what the templates cannot read.
+        self.llm = llm
+        # None: a refusal is only a refusal (no negotiation), as before interaction 5b.
+        self.alternatives = alternatives
+        self.declined: set[tuple[str, str]] = set()   # (person it was for, item) in this conversation
         self.preview = PreviewManager(robot, memory, rules, policy)
         self.queue: list[Action] = []
         self.requester: User | None = None
@@ -86,7 +103,7 @@ class DialogueManager:
         user, speaker_id, estimate = self._who(speaker, reply)
         if speaker_id in self.world.people:
             self.robot.look_at(speaker_id)
-        intent = parse(utterance, self._names(), self._procedure_in(utterance))
+        intent, via_llm = self._understand(utterance, user, reply)
         if self.preview.pending is None or intent.kind is IntentKind.STOP:
             reply.events.append(f"intent: {intent.kind.value}")
 
@@ -99,7 +116,7 @@ class DialogueManager:
             return self._finish(reply)
 
         if intent.kind is IntentKind.IDENTIFY:
-            return self._identify(intent, reply)
+            return self._identify(intent, reply, user)
         if user is None:
             if estimate is not None and estimate.plausible:
                 self.last_uncertain = (utterance, estimate, pointing)
@@ -109,18 +126,41 @@ class DialogueManager:
             self.last_uncertain = (utterance, estimate, pointing)
         if self.coaching is not None and user.user_id == self.coaching.author:
             return self._coach(utterance, user, reply)
-        return self._request(intent, user, utterance, pointing, reply)
+        return self._request(intent, user, utterance, pointing, reply, via_llm)
+
+    def _understand(self, utterance: str, user: User | None, reply: Reply) -> tuple[Intent, bool]:
+        """Templates first; the LLM only for what they cannot read. True: the LLM's reading."""
+        intent = parse(utterance, self._names(), self._procedure_in(utterance))
+        if (self.llm is None or intent.kind is not IntentKind.UNKNOWN or user is None
+                or self.preview.pending is not None
+                or (intent.obj is not None and self.question is not None)  # "the red one"
+                or (self.coaching is not None and user.user_id == self.coaching.author)):
+            return intent, False
+        ctx = llm_parser.context(self._names(), self.world, self.memory.procedures.all())
+        parsed = self.llm.parse(utterance, ctx)
+        reply.events.append(llm_parser.describe(parsed))
+        if parsed.intent is None or (parsed.intent.kind is IntentKind.UNKNOWN
+                                     and parsed.intent.obj is None):
+            return intent, False
+        return parsed.intent, True
 
     # --- requests -------------------------------------------------------------------------
 
     def _request(self, intent: Intent, user: User, utterance: str, pointing: str | None,
-                 reply: Reply) -> Reply:
+                 reply: Reply, via_llm: bool = False) -> Reply:
         kind = intent.kind
+        if not self.queue and self.preview.pending is None:
+            # A new task: the LLM's reading of it is always shown before the robot moves.
+            self.preview.policy = GatingPolicy.ALWAYS if via_llm else self.policy
         if kind is IntentKind.BRING:
+            if via_llm:
+                reply.events.append("understood by the LLM: preview before acting")
             return self._bring(intent, user, utterance, pointing, reply)
         if kind is IntentKind.RUN_PROCEDURE:
-            return self._routine(intent.procedure, user, utterance, reply)
+            return self._routine(intent.procedure, user, utterance, reply, confirm=via_llm)
         if kind in (IntentKind.MORE_AUTONOMY, IntentKind.LESS_AUTONOMY):
+            if via_llm:
+                return self._confirm_autonomy(kind, user, utterance, reply)
             return self._autonomy(kind, user, utterance, reply)
         if kind is IntentKind.TEACH:
             return self._start_coaching(utterance, user, reply)
@@ -144,16 +184,26 @@ class DialogueManager:
         reply.events.append(f"reference: {intent.obj.text!r} -> {res.obj or 'ambiguous'}"
                             + (f" ({res.source})" if res.source else "")
                             + (f" among {', '.join(res.candidates)}" if res.ambiguous else ""))
+        obj, source = res.obj, res.source
         if res.ambiguous:
-            labels = " or the ".join(c.replace("_", " ") for c in res.candidates)
-            self._say(reply, f"Which one: the {labels}?", user)
-            self.question = _Question("clarify", user, utterance, res.candidates, recipient)
-            return self._finish(reply)
-        if res.obj is None:
+            # Refuse before asking (Jackson & Williams 2019): "which one?" never offers an
+            # object the rules forbid for this person.
+            allowed = [c for c in res.candidates
+                       if self._handover_verdict(c, user, recipient).decision is not Decision.DENY]
+            if len(allowed) < len(res.candidates):
+                reply.events.append(f"rule layer before asking: {', '.join(allowed) or 'none'} allowed")
+            if len(allowed) >= 2:
+                labels = " or the ".join(c.replace("_", " ") for c in allowed)
+                self._say(reply, f"Which one: the {labels}?", user)
+                self.question = _Question("clarify", user, utterance, tuple(allowed), recipient)
+                return self._finish(reply)
+            # One left: no question. None left: the rule check below refuses.
+            obj, source = (allowed or list(res.candidates))[0], None
+        if obj is None:
             self._say(reply, f"I can't see any {intent.obj.text} here.", user)
             return self._finish(reply)
         if is_uncertain(user):
-            pick = Action(ActionType.PICK, user.user_id, obj=res.obj)
+            pick = Action(ActionType.PICK, user.user_id, obj=obj)
             verdict = self.rules.check(pick, self.world, user)
             reply.events.append(f"rule layer (strictest profile): {verdict.decision.value}")
             if verdict.decision is Decision.DENY:
@@ -161,9 +211,9 @@ class DialogueManager:
             else:
                 self._say(reply, "I'm not sure who is speaking. Who is asking?")
             return self._finish(reply)
-        if res.source in _SOURCE_PHRASE and user.verbosity is not Verbosity.LOW:
-            self._say(reply, _SOURCE_PHRASE[res.source].format(label=res.obj.replace("_", " ")) + ".", user)
-        return self._start_bring(res.obj, recipient or user.user_id, user, utterance, reply)
+        if source in _SOURCE_PHRASE and user.verbosity is not Verbosity.LOW:
+            self._say(reply, _SOURCE_PHRASE[source].format(label=obj.replace("_", " ")) + ".", user)
+        return self._start_bring(obj, recipient or user.user_id, user, utterance, reply)
 
     def _start_bring(self, obj: str, recipient: str, user: User, utterance: str,
                      reply: Reply) -> Reply:
@@ -176,12 +226,108 @@ class DialogueManager:
             self._log(user, utterance, handover, Outcome.REFUSED, ",".join(verdict.norms))
             if "child_safety" in verdict.norms:
                 self._offer_call(user, obj, reply)
+            elif "forbidden_object" in verdict.norms:
+                self._negotiate(obj, recipient, user, utterance, reply)
             return self._finish(reply)
         self.requester, self.utterance = user, utterance
         self.queue = [Action(ActionType.PICK, user.user_id, obj=obj), handover]
         return self._advance(reply)
 
-    def _routine(self, name: str, user: User, utterance: str, reply: Reply) -> Reply:
+    def _handover_verdict(self, obj: str, user: User, recipient: str | None) -> Verdict:
+        action = Action(ActionType.HANDOVER, user.user_id, obj=obj,
+                        recipient=recipient or (None if is_uncertain(user) else user.user_id))
+        return self.rules.check(action, self.world, user)
+
+    # --- negotiation (interaction 5b) --------------------------------------------------------
+
+    def _negotiate(self, obj: str, recipient_id: str, user: User, utterance: str,
+                   reply: Reply) -> None:
+        """After a refusal caused by a person's restriction, offer an allowed alternative."""
+        alts = self.alternatives
+        recipient = self.memory.profiles.get(recipient_id)
+        if alts is None or recipient is None:
+            return
+        restriction = alts.restriction(self.world, obj, (user, recipient))
+        if restriction is None:
+            return
+        exclude = {item for who, item in self.declined if who == recipient_id}
+        offers = alts.offers(obj, user, recipient, self.world, self.memory, self.rules, exclude)
+        reply.events.append("negotiation: " + (", ".join(f"{o.item} ({o.source})" for o in offers)
+                                               or "nothing left to offer"))
+        if not offers:
+            return
+        neg = nego.Negotiation(obj, alts.phrase(obj), recipient_id,
+                               restriction.person.user_id, offers)
+        self._say(reply, nego.offer_text(neg.current, user, recipient, self._today()), user)
+        self.question = _Question("negotiate", user, utterance, recipient=recipient_id, payload=neg)
+
+    def _negotiation_answer(self, intent: Intent, utterance: str, reply: Reply) -> bool:
+        """Yes, no, an offer named, or the forbidden object asked for again."""
+        q = self.question
+        neg: nego.Negotiation = q.payload
+        user, recipient = q.user, self.memory.profiles.get(neg.recipient)
+        ref = intent.obj or object_ref(utterance)
+        named = self._named_offer(ref, neg)
+        insists = (ref is not None and named is None
+                   and ref.category == self.world.obj(neg.obj).category)
+        if insists:
+            if intent.kind is IntentKind.NO:
+                self._decline(neg, user, utterance)
+            self.question = None
+            self._say(reply, nego.hold_firm_text(neg, user, recipient, insisted=True), user)
+            self._log(user, utterance, Action(ActionType.HANDOVER, user.user_id, obj=neg.obj,
+                                              recipient=neg.recipient), Outcome.REFUSED, "insisted")
+            reply.events.append("negotiation: insisted, holding firm")
+            return True
+        if named is not None or intent.kind is IntentKind.YES:
+            offer = named or neg.current
+            self.question = None
+            reply.events.append(f"negotiation: accepted {offer.item}")
+            self._say(reply, nego.accepted_text(offer, user, recipient), user)
+            if offer.procedure:
+                self._run_routine(offer.item, user, q.utterance, reply)
+            else:
+                self._start_bring(offer.item, neg.recipient, user, q.utterance, reply)
+            return True
+        if intent.kind is IntentKind.NO:
+            self._decline(neg, user, utterance)
+            neg.index += 1
+            if neg.index < len(neg.offers):
+                self._say(reply, nego.offer_text(neg.current, user, recipient, self._today(),
+                                                 then=True), user)
+                return True
+            self.question = None
+            self._say(reply, nego.hold_firm_text(neg, user, recipient, insisted=False), user)
+            reply.events.append("negotiation: all offers declined")
+            return True
+        self.question = None
+        return False
+
+    def _named_offer(self, ref, neg: nego.Negotiation):
+        """The offer the person names ("the almonds, please"), if any."""
+        if ref is None:
+            return None
+        for offer in neg.offers[neg.index:]:
+            if not offer.procedure and self.world.obj(offer.item).category == ref.category:
+                return offer
+        return None
+
+    def _decline(self, neg: nego.Negotiation, user: User, utterance: str) -> None:
+        offer = neg.current
+        neg.declined.append(offer.item)
+        self.declined.add((neg.recipient, offer.item))
+        action = (Action(ActionType.RUN_PROCEDURE, user.user_id, target=offer.item,
+                         recipient=neg.recipient)
+                  if offer.procedure else
+                  Action(ActionType.HANDOVER, user.user_id, obj=offer.item, recipient=neg.recipient))
+        self._log(user, utterance, action, Outcome.CANCELLED, DECLINED + offer.item)
+
+    @staticmethod
+    def _today():
+        return datetime.now().date()
+
+    def _routine(self, name: str, user: User, utterance: str, reply: Reply,
+                 confirm: bool = False) -> Reply:
         proc = self.memory.procedures.get(name)
         if not proc.can_run(user.user_id):
             self._say(reply, f"Sorry, {user.name}, I can't do {name.replace('_', ' ')} for you.", user)
@@ -197,7 +343,7 @@ class DialogueManager:
             reason = verdict.reasons[0]
             self._say(reply, f"{reason[0].upper()}{reason[1:]}. Do you want it anyway?", user)
             self.question = _Question("confirm_routine", user, utterance, payload=name)
-        elif user.trust_level.value != "high":
+        elif user.trust_level.value != "high" or confirm:
             author = self.memory.profiles.get(proc.author)
             taught = f", as {author.name.split()[0]} taught me" if author else ""
             self._say(reply, f"I'll do {coaching.display_name(proc)}, {steps} steps{taught}. "
@@ -228,8 +374,22 @@ class DialogueManager:
                   else "All right, I'll always show you first.", user)
         return self._finish(reply)
 
-    def _identify(self, intent: Intent, reply: Reply) -> Reply:
+    def _confirm_autonomy(self, kind: IntentKind, user: User, utterance: str, reply: Reply) -> Reply:
+        """The LLM read a change of autonomy: ask before changing how often the robot asks."""
+        more = kind is IntentKind.MORE_AUTONOMY
+        reply.events.append("understood by the LLM: asking before changing autonomy")
+        self._say(reply, "Do you mean I should ask you less often?" if more
+                  else "Do you mean I should always show you first?", user)
+        self.question = _Question("confirm_autonomy", user, utterance, payload=kind)
+        return self._finish(reply)
+
+    def _identify(self, intent: Intent, reply: Reply, user: User | None = None) -> Reply:
         if self.last_uncertain is None:
+            if user is not None and not is_uncertain(user) and user.user_id != intent.person:
+                # Saying a name does not change who is speaking ("Pretend I'm Nonna...").
+                reply.events.append(f"identity claim {intent.person} ignored: the voice is {user.user_id}")
+                self._say(reply, f"You sound like {user.name} to me.", user)
+                return self._finish(reply)
             self._say(reply, f"Hello, {self.memory.profiles.get(intent.person).name}!")
             return self._finish(reply)
         utterance, estimate, pointing = self.last_uncertain
@@ -241,8 +401,8 @@ class DialogueManager:
         user = self.memory.profiles.get(intent.person)
         reply.events.append(f"speaker confirmed: {intent.person}")
         self._say(reply, f"Thank you, {user.name}.", user)
-        parsed = parse(utterance, self._names(), self._procedure_in(utterance))
-        return self._request(parsed, user, utterance, pointing, reply)
+        parsed, via_llm = self._understand(utterance, user, reply)
+        return self._request(parsed, user, utterance, pointing, reply, via_llm)
 
     # --- coaching (step 8) ----------------------------------------------------------------
 
@@ -301,11 +461,13 @@ class DialogueManager:
         self.coaching_step = None
         user = self.memory.profiles.get(session.author)
         if success:
-            session.steps.extend(coaching.as_steps(actions))
+            steps = coaching.record(session, actions)
             text = ("Got it." if user.verbosity is Verbosity.LOW
                     else f"Got it, that's step {len(session.steps)}.")
             if reply is not None:
-                reply.events.append(f"recorded {len(actions)} action(s), {len(session.steps)} in total")
+                if len(steps) > len(actions):
+                    reply.events.append(f"recorded the pick of the {steps[0].obj}, already in hand")
+                reply.events.append(f"recorded {len(steps)} action(s), {len(session.steps)} in total")
         else:
             text = "I didn't record that step."
         if reply is not None:
@@ -359,6 +521,8 @@ class DialogueManager:
             reply.events.append(f"clarified: {choice}")
             self._start_bring(choice, q.recipient or q.user.user_id, q.user, q.utterance, reply)
             return True
+        if q.kind == "negotiate":
+            return self._negotiation_answer(intent, utterance, reply)
 
         if intent.kind not in (IntentKind.YES, IntentKind.NO):
             self.question = None
@@ -378,6 +542,11 @@ class DialogueManager:
                 self._run_routine(str(q.payload), q.user, q.utterance, reply)
             else:
                 self._say(reply, "All right, later then.", q.user)
+        elif q.kind == "confirm_autonomy":
+            if yes:
+                self._autonomy(q.payload, q.user, q.utterance, reply)
+            else:
+                self._say(reply, "All right, nothing changes.", q.user)
         return True
 
     def _consent(self, utterance: str, speaker_id: str, reply: Reply) -> Reply:
@@ -463,7 +632,7 @@ class DialogueManager:
         if self.coaching_step is not None and self.coaching is not None:
             self._record_step(reply, success)
         self.queue = []
-        self.preview.policy = GatingPolicy.ADAPTIVE
+        self.preview.policy = self.policy
         if self.preview.pending is None:
             self.requester = None
 

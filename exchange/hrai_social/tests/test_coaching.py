@@ -5,7 +5,7 @@ import pytest
 from hrai_social.coaching import InstrKind, parse_instruction, routine_name, summary
 from hrai_social.knowledge import RuleLayer
 from hrai_social.memory import Memory, Procedure, Step
-from hrai_social.models import ActionType, Outcome
+from hrai_social.models import ActionResult, ActionType, Outcome
 from hrai_social.reasoning import DialogueManager, State
 from hrai_social.robot_api import MockRobot
 from hrai_social.scenario import TEA_PROCEDURE, build_norms, build_users, build_world
@@ -14,8 +14,8 @@ NAMES = {"nonna": "Nonna Rosa", "luca": "Luca"}
 
 LESSON_EN = ["Let me teach you Nonna's tea", "Put the tray on the table", "Put the mug on the tray",
              "Now the teapot", "Bring the tray to Nonna", "That's it"]
-LESSON_IT = ["Ti insegno il tè della nonna", "Metti il vassoio sul tavolo", "Metti la tazza sul vassoio",
-             "Ora la teiera", "Porta il vassoio alla nonna", "Fatto"]
+LESSON_EN2 = ["I'll teach you how to make Nonna's tea", "Place the tray on the table",
+              "Set the mug on the tray", "Then the teapot", "Take the tray to Nonna", "I'm done"]
 
 
 @pytest.fixture
@@ -48,17 +48,17 @@ def teach(dm, lines, who="luca"):
 
 @pytest.mark.parametrize("text, kind", [
     ("Put the mug on the tray", InstrKind.PUT),
-    ("Metti la tazza sul vassoio", InstrKind.PUT),
+    ("Place the mug onto the tray", InstrKind.PUT),
     ("Now the teapot", InstrKind.AGAIN),
-    ("Ora la teiera", InstrKind.AGAIN),
+    ("Then the teapot", InstrKind.AGAIN),
     ("Bring the tray to Nonna", InstrKind.BRING),
-    ("Porta il vassoio alla nonna", InstrKind.BRING),
+    ("Take the tray to Nonna", InstrKind.BRING),
     ("Pick up the bowl", InstrKind.PICK),
     ("Go to the counter", InstrKind.GO),
-    ("Vai al bancone", InstrKind.GO),
+    ("Go to the table", InstrKind.GO),
     ("That's it", InstrKind.FINISH),
-    ("Fatto!", InstrKind.FINISH),
-    ("Lascia stare", InstrKind.ABORT),
+    ("I'm done!", InstrKind.FINISH),
+    ("Never mind", InstrKind.ABORT),
     ("sing a song", InstrKind.UNKNOWN),
 ])
 def test_instruction_kinds(text, kind):
@@ -68,15 +68,16 @@ def test_instruction_kinds(text, kind):
 def test_put_targets():
     put = parse_instruction("Put the tray on the table", NAMES)
     assert put.obj.category == "tray" and put.target_place == "kitchen_table"
-    put = parse_instruction("Metti la tazza sul vassoio", NAMES)
+    put = parse_instruction("Set the mug on the tray", NAMES)
     assert put.obj.category == "mug" and put.target_obj.category == "tray"
 
 
-@pytest.mark.parametrize("utterance", ["Let me teach you Nonna's tea", "Ti insegno il tè della nonna"])
-def test_routine_name_same_in_both_languages(utterance, memory):
+@pytest.mark.parametrize("utterance", ["Let me teach you Nonna's tea",
+                                       "I'll teach you how to make Nonna's tea"])
+def test_routine_name_same_for_both_phrasings(utterance, memory):
     name, owner, aliases = routine_name(utterance, memory.profiles.get("luca"), memory.profiles.users)
     assert (name, owner) == (TEA_PROCEDURE, "nonna")
-    assert "the usual tea" in aliases and "il solito tè" in aliases
+    assert "the usual tea" in aliases
 
 
 def test_own_routine(memory):
@@ -87,7 +88,7 @@ def test_own_routine(memory):
 
 # --- a full lesson ----------------------------------------------------------------------
 
-@pytest.mark.parametrize("lesson", [LESSON_EN, LESSON_IT])
+@pytest.mark.parametrize("lesson", [LESSON_EN, LESSON_EN2])
 def test_luca_teaches_nonna_tea(lesson, dm, robot, memory):
     replies = teach(dm, lesson)
     assert all(r.state is State.IDLE for r in replies)
@@ -115,9 +116,9 @@ def test_nonna_recalls_what_luca_taught(dm, memory, rules):
     world.clock = time(16, 30)
     robot = MockRobot(world, seed=0)
     dm2 = DialogueManager(robot, memory, rules)
-    reply = dm2.hear("Il solito tè, per favore", "nonna")
+    reply = dm2.hear("Could I have the usual tea?", "nonna")
     assert reply.state is State.YES_NO and "as Luca taught me" in reply.said[0]
-    dm2.hear("sì", "nonna")
+    dm2.hear("yes", "nonna")
     assert robot.world.obj("tray").location == "nonna"
     assert {o.name for o in robot.world.contents_of("tray")} == {"blue_mug", "teapot"}
 
@@ -129,6 +130,35 @@ def test_failed_step_is_not_recorded(dm, robot, memory):
     assert "didn't record" in reply.said[-1]
     reply = dm.hear("Put the tray on the table", "luca")
     assert dm.coaching.steps and reply.said[-1].startswith("Got it")
+
+
+def test_a_step_with_the_object_still_in_hand_records_its_pick(dm, robot, memory, rules):
+    """As in Gazebo: no room on the table, so the tray stays in hand and goes to Nonna."""
+    execute = robot.execute
+
+    def no_room(plan):
+        if plan.kind is ActionType.PLACE:
+            return ActionResult(False, "no free spot on the table")
+        return execute(plan)
+
+    robot.execute = no_room
+    dm.hear("Let me teach you Nonna's tea", "luca")
+    assert "didn't record" in dm.hear("Put the tray on the table", "luca").said[-1]
+    assert robot.world.holding == "tray" and dm.coaching.steps == []
+    robot.execute = execute
+    reply = dm.hear("Bring the tray to Nonna", "luca")
+    assert "recorded the pick of the tray, already in hand" in reply.events
+    dm.hear("That's it", "luca")
+    proc = memory.procedures.get(TEA_PROCEDURE)
+    assert [(s.type, s.obj) for s in proc.steps] == [(ActionType.PICK, "tray"),
+                                                      (ActionType.HANDOVER, "tray")]
+    world = build_world()
+    world.clock = time(16, 30)
+    robot = MockRobot(world, seed=0)
+    dm2 = DialogueManager(robot, memory, rules)
+    dm2.hear("The usual tea, please", "nonna")
+    dm2.hear("yes", "nonna")
+    assert robot.world.obj("tray").location == "nonna"
 
 
 def test_rejected_step_is_not_recorded(dm, memory):
@@ -156,7 +186,7 @@ def test_luca_cannot_change_nonna_routine(dm, memory):
 
 def test_nonna_can_replace_her_routine(dm, memory):
     memory.procedures.save(Procedure(TEA_PROCEDURE, "nonna", "luca", [Step(ActionType.PICK, obj="tray")]))
-    reply = dm.hear("Ti insegno il tè della nonna", "nonna")
+    reply = dm.hear("I'll teach you how to make Nonna's tea", "nonna")
     assert "I'll replace it" in reply.said[0]
 
 

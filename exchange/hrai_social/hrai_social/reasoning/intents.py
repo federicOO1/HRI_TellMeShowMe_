@@ -1,4 +1,4 @@
-"""Template-based understanding of requests (English and Italian).
+"""Template-based understanding of requests.
 
 This is the deterministic baseline of the dialogue manager: it always works, it is
 testable, and an LLM parser can later produce the same `Intent` objects.
@@ -45,31 +45,28 @@ class Intent:
 
 
 CATEGORY_WORDS = {
-    "mug": ("mug", "cup", "tazza", "tazzina"),
-    "teapot": ("teapot", "teiera"),
-    "bowl": ("bowl", "ciotola", "scodella"),
-    "knife": ("knife", "coltello"),
-    "tray": ("tray", "vassoio"),
-    "medicine": ("pills", "pill", "medicine", "medicines", "medicina", "medicine", "pastiglie"),
-    "jar": ("cookies", "cookie", "biscotti", "biscotto"),
+    "mug": ("mug", "cup"),
+    "teapot": ("teapot",),
+    "bowl": ("bowl", "almonds", "almond"),
+    "knife": ("knife",),
+    "tray": ("tray",),
+    "medicine": ("pills", "pill", "medicine", "medicines"),
+    "jar": ("cookies", "cookie"),
 }
-COLOR_WORDS = {"blue": ("blue", "blu", "azzurra", "azzurro"), "red": ("red", "rossa", "rosso")}
+COLOR_WORDS = {"blue": ("blue",), "red": ("red",)}
 
-_BRING = (r"\b(bring|give|pass|hand|fetch|get|take|porta|portami|portale|portagli|dammi|dai|"
-          r"passami|prendi|prendimi)\b")
-_ME = r"\b(me|mi|portami|dammi|passami|prendimi)\b"
-_POSSESSIVE = r"\b(my|mine|mia|mio)\b"
-_POLITE = r"\b(please|per favore|per piacere)\b"
-_DEICTIC = r"\b(that|this|quella|quello|questa|questo|quel)\b"
-_MORE = (r"(you can (just )?do it|don'?t ask|no need to ask|puoi fare da sol|"
-         r"non (serve|c'è bisogno di) chiedere|fai pure)")
-_LESS = r"(always ask|ask me first|chiedimi sempre|chiedi(mi)? prima)"
-_TEACH = r"\b(let me teach|i'?ll teach|i will teach|teach you|ti insegno|ti mostro come)\b"
-_IDENTIFY = r"\b(it'?s me|i am|i'm|this is|sono|sono io)\b[ ,]*(\w+)?"
+_BRING = r"\b(bring|give|pass|hand|fetch|get|take)\b"
+_POSSESSIVE = r"\b(my|mine)\b"
+_POLITE = r"\bplease\b"
+_DEICTIC = r"\b(that|this)\b"
+_MORE = r"(you can (just )?do it|don'?t ask|no need to ask)"
+_LESS = r"(always ask|ask me first)"
+_TEACH = r"\b(let me teach|i'?ll teach|i will teach|teach you)\b"
+_IDENTIFY = r"\b(it'?s me|i am|i'm|this is)\b[ ,]*(\w+)?"
 
 
 def _words(text: str) -> list[str]:
-    return re.findall(r"[a-zàèéìòù']+", text.lower())
+    return re.findall(r"[a-z']+", text.lower())
 
 
 def object_ref(text: str) -> ObjectRef | None:
@@ -109,12 +106,8 @@ def parse(utterance: str, names: dict[str, str], procedure: str | None = None) -
         return Intent(IntentKind.RUN_PROCEDURE, procedure=procedure)
     if re.search(_BRING, low):
         ref = object_ref(utterance)
-        recipient = None
-        to = re.search(r"\b(to|a|alla|al|per)\s+(?:la |il )?(\w+)", low)
-        if to:
-            recipient = _person(to.group(2), names)
-        if recipient is None and re.search(_ME, low):
-            recipient = None  # the speaker
+        to = re.search(r"\bto\s+(\w+)", low)
+        recipient = _person(to.group(1), names) if to else None   # None: the speaker
         return Intent(IntentKind.BRING, obj=ref, recipient=recipient)
     if signal.kind is SignalKind.APPROVE:
         return Intent(IntentKind.YES)

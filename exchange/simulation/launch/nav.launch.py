@@ -3,17 +3,89 @@ import os
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, TimerAction
+from launch.actions import DeclareLaunchArgument, ExecuteProcess, IncludeLaunchDescription, OpaqueFunction, TimerAction
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+
+# Map (in maps/) and initial pose (x, y, yaw) of the robot for each world. TIAGo spawns at the
+# origin of home.world, so the map built there has its frame on the world frame.
+WORLDS = {
+    'home': ('home.yaml', 0.0, 0.0, 0.0),
+    'house': ('map.yaml', 9.151, -6.340, 2.204),
+}
+
+
+def _world(context):
+    name = LaunchConfiguration('world_name').perform(context)
+    if name not in WORLDS:
+        raise RuntimeError(f"no map for world '{name}' (known: {', '.join(WORLDS)}): add it to WORLDS in nav.launch.py")
+    return WORLDS[name]
+
+
+def _resolved_map(maps_dir, yaml_name):
+    """Copy of the map yaml with an absolute image path, for map_server."""
+    lines = []
+    with open(os.path.join(maps_dir, yaml_name)) as f:
+        for line in f:
+            if line.startswith('image:'):
+                image = line.split(':', 1)[1].strip()
+                if not os.path.isabs(image):
+                    line = f'image: {os.path.join(maps_dir, image)}\n'
+            lines.append(line)
+    out = os.path.join('/tmp', os.path.splitext(yaml_name)[0] + '_resolved.yaml')
+    with open(out, 'w') as f:
+        f.writelines(lines)
+    return out
+
+
+def _localization(context, pkg_sim, nav_params):
+    yaml_name, x, y, yaw = _world(context)
+    map_server = Node(
+        package='nav2_map_server',
+        executable='map_server',
+        name='map_server',
+        output='screen',
+        parameters=[
+            {'yaml_filename': _resolved_map(os.path.join(pkg_sim, 'maps'), yaml_name)},
+            {'use_sim_time': True},
+        ],
+    )
+    amcl = Node(
+        package='nav2_amcl',
+        executable='amcl',
+        name='amcl',
+        output='screen',
+        parameters=[nav_params, {'initial_pose.x': x, 'initial_pose.y': y, 'initial_pose.yaw': yaw}],
+    )
+    return [map_server, amcl]
+
+
+def _initial_pose(context):
+    _, x, y, yaw = _world(context)
+    return [
+        ExecuteProcess(
+            cmd=[
+                "ros2", "topic", "pub", "--once",
+                "/initialpose",
+                "geometry_msgs/msg/PoseWithCovarianceStamped",
+                (
+                    '{"header": {"frame_id": "map"}, "pose": {"pose": {'
+                    f'"position": {{"x": {x}, "y": {y}, "z": 0.0}}, '
+                    f'"orientation": {{"x": 0.0, "y": 0.0, "z": {round(math.sin(yaw / 2), 6)}, "w": {round(math.cos(yaw / 2), 6)}}}'
+                    '}, "covariance": [0.25,0,0,0,0,0, 0,0.25,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0.068]}}'
+                ),
+            ],
+            output="screen",
+        )
+    ]
 
 
 def generate_launch_description():
     world_name_arg = DeclareLaunchArgument(
         'world_name',
         default_value='house',
-        description='Gazebo world name (file in simulation/worlds, without .world)',
+        description=f"Gazebo world name (file in simulation/worlds, without .world): {', '.join(WORLDS)}",
     )
     pkg_sim = get_package_share_directory('simulation')
     pkg_tiago_gazebo = get_package_share_directory('tiago_gazebo')
@@ -22,20 +94,8 @@ def generate_launch_description():
     existing = os.environ.get('GAZEBO_MODEL_PATH', '')
     os.environ['GAZEBO_MODEL_PATH'] = (existing + ':' + my_models_path) if existing else my_models_path
 
-    maps_dir = os.path.join(pkg_sim, 'maps')
-    map_pgm = os.path.join(maps_dir, 'map.pgm')
-    map_yaml = '/tmp/map_resolved.yaml'
-    with open(os.path.join(maps_dir, 'map.yaml')) as f:
-        content = f.read()
-    with open(map_yaml, 'w') as f:
-        f.write(content.replace('image: map.pgm', f'image: {map_pgm}'))
-
     nav_params = os.path.join(pkg_sim, 'config', 'nav2_params_scan_raw.yaml')
     rviz_config = os.path.join(pkg_sim, 'config', 'mapping.rviz')
-
-    INITIAL_POSE_X = "9.151"
-    INITIAL_POSE_Y = "-6.340"
-    INITIAL_POSE_YAW = "2.204"
 
     tiago = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
@@ -51,24 +111,17 @@ def generate_launch_description():
         }.items(),
     )
 
-    map_server = Node(
-        package='nav2_map_server',
-        executable='map_server',
-        name='map_server',
-        output='screen',
-        parameters=[
-            {'yaml_filename': map_yaml},
-            {'use_sim_time': True},
-        ],
-    )
+    # Wheel odometry calibration of the simulated base (see scripts/calibrate_base.sh).
+    calibrate_base = ExecuteProcess(cmd=['bash', os.path.join(pkg_sim, 'scripts', 'calibrate_base.sh')], output='screen')
 
-    amcl = Node(
-        package='nav2_amcl',
-        executable='amcl',
-        name='amcl',
-        output='screen',
-        parameters=[nav_params],
-    )
+    # Keeps a grasped object in the gripper (simulation/object_attacher.py).
+    object_attacher = Node(package='simulation', executable='object_attacher', name='object_attacher', output='screen')
+
+    localization = OpaqueFunction(function=_localization, kwargs={'pkg_sim': pkg_sim, 'nav_params': nav_params})
+
+    # The lifecycle managers do not start their nodes themselves: scripts/start_nav2.sh asks them a few
+    # seconds later, because under load a lost service reply can block a manager forever.
+    start_nav2 = ExecuteProcess(cmd=['bash', os.path.join(pkg_sim, 'scripts', 'start_nav2.sh')], output='screen')
 
     lifecycle_manager = Node(
         package='nav2_lifecycle_manager',
@@ -77,7 +130,7 @@ def generate_launch_description():
         output='screen',
         parameters=[
             {'use_sim_time': True},
-            {'autostart': True},
+            {'autostart': False},
             {'node_names': ['map_server', 'amcl']},
         ],
     )
@@ -147,7 +200,7 @@ def generate_launch_description():
         output='screen',
         parameters=[
             {'use_sim_time': True},
-            {'autostart': True},
+            {'autostart': False},
             {'node_names': [
                 'controller_server',
                 'smoother_server',
@@ -163,8 +216,7 @@ def generate_launch_description():
     nav2_nodes = TimerAction(
         period=15.0,
         actions=[
-            map_server,
-            amcl,
+            localization,
             lifecycle_manager,
             controller_server,
             smoother_server,
@@ -174,6 +226,7 @@ def generate_launch_description():
             waypoint_follower,
             velocity_smoother,
             navigation_lifecycle_manager,
+            start_nav2,
         ],
     )
 
@@ -191,29 +244,13 @@ def generate_launch_description():
         ],
     )
 
-    initial_pose = TimerAction(
-        period=25.0,
-        actions=[
-            ExecuteProcess(
-                cmd=[
-                    "ros2", "topic", "pub", "--once",
-                    "/initialpose",
-                    "geometry_msgs/msg/PoseWithCovarianceStamped",
-                    (
-                        '{"header": {"frame_id": "map"}, "pose": {"pose": {'
-                        f'"position": {{"x": {INITIAL_POSE_X}, "y": {INITIAL_POSE_Y}, "z": 0.0}}, '
-                        f'"orientation": {{"x": 0.0, "y": 0.0, "z": {round(math.sin(float(INITIAL_POSE_YAW)/2), 6)}, "w": {round(math.cos(float(INITIAL_POSE_YAW)/2), 6)}}}'
-                        '}, "covariance": [0.25,0,0,0,0,0, 0,0.25,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0, 0,0,0,0,0,0.068]}}'
-                    ),
-                ],
-                output="screen",
-            )
-        ],
-    )
+    initial_pose = TimerAction(period=25.0, actions=[OpaqueFunction(function=_initial_pose)])
 
     return LaunchDescription([
         world_name_arg,
         tiago,
+        calibrate_base,
+        object_attacher,
         nav2_nodes,
         rviz,
         initial_pose,

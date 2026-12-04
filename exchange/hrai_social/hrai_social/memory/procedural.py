@@ -44,7 +44,7 @@ class Procedure:
 
 
 def _normalise(text: str) -> str:
-    return " ".join(re.findall(r"[a-zàèéìòù']+", text.lower()))
+    return " ".join(re.findall(r"[a-z']+", text.lower()))
 
 
 class ProceduralMemory:

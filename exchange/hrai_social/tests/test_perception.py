@@ -88,12 +88,12 @@ def test_no_evidence(speaker_id):
 @pytest.mark.parametrize("utterance, kind, grasp, facts", [
     ("Yes, go ahead", SignalKind.APPROVE, None, set()),
     ("ok", SignalKind.APPROVE, None, set()),
-    ("Sì, va bene", SignalKind.APPROVE, None, set()),
+    ("Sure, that's fine", SignalKind.APPROVE, None, set()),
     ("No, it's hot, take it by the handle", SignalKind.REJECT, GraspType.HANDLE, {"hot"}),
     ("It's hot, take it by the handle", SignalKind.REJECT, GraspType.HANDLE, {"hot"}),
-    ("No, è calda, prendila dal manico", SignalKind.REJECT, GraspType.HANDLE, {"hot"}),
+    ("No, careful, it's hot, use the handle", SignalKind.REJECT, GraspType.HANDLE, {"hot"}),
     ("Stop!", SignalKind.STOP, None, set()),
-    ("Aspetta", SignalKind.STOP, None, set()),
+    ("Wait", SignalKind.STOP, None, set()),
     ("Yes, but from above", SignalKind.APPROVE, GraspType.TOP, set()),
     ("the weather is nice", SignalKind.NONE, None, set()),
 ])

@@ -151,21 +151,32 @@ def objects():
         # Kitchen table (west edge at x = 4.4, the side the robot approaches from)
         object_model("blue_mug", (tx - 0.4, ty + 0.15, z), mug(blue)),
         object_model("red_mug", (tx - 0.4, ty - 0.15, z), mug(red)),
+        # The knob on the lid is what a top grasp holds: the pot is wider than the open gripper (9 cm).
         object_model("teapot", (tx - 0.3, ty + 0.3, z), [
             ("pot", "cylinder", (0.07, 0.14), white, (0, 0, 0.07)),
             ("handle", "box", (0.02, 0.015, 0.08), white, (-0.085, 0, 0.08)),
+            ("knob", "cylinder", (0.015, 0.03), white, (0, 0, 0.155)),
         ], mass=0.4),
-        object_model("bowl", (tx - 0.25, ty - 0.15, z),
-                     [("bowl", "cylinder", (0.08, 0.05), (0.95, 0.8, 0.2), (0, 0, 0.025))]),
+        # Small bowl (8 cm, so that the gripper closes around it from the side) between the two mugs, in
+        # the front row: further from the edge, the wrist hits the table top in a side grasp.
+        object_model("bowl", (tx - 0.45, ty, z),
+                     [("bowl", "cylinder", (0.04, 0.05), (0.95, 0.8, 0.2), (0, 0, 0.025))]),
         object_model("knife", (tx - 0.35, ty - 0.33, z),
                      [("blade", "box", (0.2, 0.02, 0.01), (0.7, 0.7, 0.72), (0, 0, 0.005))], mass=0.05),
-        # Kitchen counter
-        object_model("tray", (cx - 0.45, cy - 0.1, zc),
-                     [("tray", "box", (0.4, 0.3, 0.02), WOOD, (0, 0, 0.01))], mass=0.3),
+        # Kitchen counter. The tray has a rim: the gripper pinches it from above, and what is put on the
+        # tray stays on it. Its right rim is almost straight ahead of the robot (further left, out of reach).
+        object_model("tray", (cx - 0.25, cy - 0.1, zc), [
+            ("tray", "box", (0.4, 0.3, 0.01), WOOD, (0, 0, 0.005)),
+            ("rim_front", "box", (0.4, 0.01, 0.04), WOOD, (0, -0.145, 0.03)),
+            ("rim_back", "box", (0.4, 0.01, 0.04), WOOD, (0, 0.145, 0.03)),
+            ("rim_left", "box", (0.01, 0.28, 0.04), WOOD, (-0.195, 0, 0.03)),
+            ("rim_right", "box", (0.01, 0.28, 0.04), WOOD, (0.195, 0, 0.03)),
+        ], mass=0.3),
         object_model("pill_box", (cx + 0.15, cy - 0.1, zc),
                      [("box", "box", (0.08, 0.05, 0.03), white, (0, 0, 0.015))], mass=0.05),
+        # 8 cm wide, so that the gripper closes around it.
         object_model("cookie_jar", (cx + 0.5, cy - 0.1, zc),
-                     [("jar", "cylinder", (0.06, 0.15), (0.9, 0.55, 0.2), (0, 0, 0.075))], mass=0.3),
+                     [("jar", "cylinder", (0.04, 0.15), (0.9, 0.55, 0.2), (0, 0, 0.075))], mass=0.3),
     ]
 
 
@@ -196,6 +207,10 @@ HEADER = """<?xml version='1.0'?>
     <plugin name='gazebo_ros_state' filename='libgazebo_ros_state.so'>
       <ros><namespace>/</namespace></ros>
       <update_rate>20</update_rate>
+    </plugin>
+    <!-- Provides /set_link_properties, used by object_attacher to switch off the gravity of a held object. -->
+    <plugin name='gazebo_ros_properties' filename='libgazebo_ros_properties.so'>
+      <ros><namespace>/</namespace></ros>
     </plugin>
     <physics type='ode'>
       <max_step_size>0.001</max_step_size>

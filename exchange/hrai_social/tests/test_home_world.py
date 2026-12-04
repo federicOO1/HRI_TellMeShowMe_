@@ -21,12 +21,14 @@ from hrai_social.scenario import build_world
 SIM = Path(__file__).resolve().parents[2] / "simulation"
 WORLD = SIM / "worlds" / "home.world"
 GENERATOR = SIM / "tools" / "generate_home_world.py"
+MAP_GENERATOR = SIM / "tools" / "generate_home_map.py"
 
 pytestmark = pytest.mark.skipif(not WORLD.exists(), reason="simulation package not present")
 
 TIAGO_RADIUS = 0.27      # base footprint radius, m
 ARM_REACH = 0.85         # horizontal distance base centre -> grasp point that MoveIt can plan
 HANDOVER_MIN, HANDOVER_MAX = 0.6, 1.1   # comfortable distance to a person (proxemics)
+GRIPPER_HALF_WIDTH = 0.05  # clearance the open gripper needs on each side of its reach line
 FURNITURE = ("kitchen_table", "kitchen_counter", "armchair")
 PEOPLE = ("nonna", "luca")
 
@@ -111,13 +113,30 @@ def _obstacles(models, exclude=()):
 
 # --- file -------------------------------------------------------------------------
 
+def _load(path):
+    spec = importlib.util.spec_from_file_location(path.stem, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
 def test_world_parses_and_is_in_sync_with_generator():
     root = ET.parse(WORLD).getroot()
     assert root.tag == "sdf" and root.find("world").get("name") == "home"
-    spec = importlib.util.spec_from_file_location("gen_home", GENERATOR)
-    gen = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(gen)
-    assert WORLD.read_text() == gen.build_xml(), "run tools/generate_home_world.py"
+    assert WORLD.read_text() == _load(GENERATOR).build_xml(), "run tools/generate_home_world.py"
+
+
+def test_map_is_in_sync_with_world_and_approach_poses_are_free(scenario):
+    gen = _load(MAP_GENERATOR)
+    pgm, yaml = gen.build_map()
+    assert gen.PGM.read_bytes() == pgm and gen.YAML.read_text() == yaml, "run tools/generate_home_map.py"
+    width, height = gen.SIZE
+    cells = pgm[-width * height:]
+    for place in scenario.places.values():
+        x, y, _ = place.pose
+        col = int((x - gen.ORIGIN[0]) / gen.RESOLUTION)
+        row = height - 1 - int((y - gen.ORIGIN[1]) / gen.RESOLUTION)
+        assert cells[row * width + col] == gen.FREE, f"{place.name} approach pose is not free in the map"
 
 
 def test_state_plugin_for_person_walker():
@@ -190,6 +209,22 @@ def test_objects_within_reach_and_in_front(models, scenario):
         bearing = math.atan2(math.sin(bearing), math.cos(bearing))
         assert dist <= ARM_REACH, f"{obj.name} too far ({dist:.2f} m) from {obj.location}"
         assert abs(bearing) <= math.radians(50), f"{obj.name} not in front of the robot"
+
+
+def test_nothing_blocks_the_reach_to_each_object(models, scenario):
+    """No other object stands on the straight line from the approach pose to the object
+    (the bowl used to sit right behind the red mug)."""
+    for obj in scenario.objects.values():
+        x, y, _ = scenario.places[obj.location].pose
+        ox, oy = _origin(models, obj.name)
+        others = [s for name, shapes in models.items()
+                  if name in scenario.objects and name != obj.name for s in shapes]
+        steps = max(1, int(math.hypot(ox - x, oy - y) / 0.005))
+        for i in range(steps + 1):
+            px, py = x + (ox - x) * i / steps, y + (oy - y) * i / steps
+            for s in others:
+                assert s.distance_to_point(px, py) >= GRIPPER_HALF_WIDTH, \
+                    f"{s.model} is in the way of {obj.name} from {obj.location}"
 
 
 def test_handover_distance_to_people(models, scenario):

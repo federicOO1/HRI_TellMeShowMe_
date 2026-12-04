@@ -59,7 +59,7 @@ class Memory:
             "recent_episodes": [
                 {"utterance": e.utterance,
                  "action": e.action.type.value if e.action else None,
-                 "object": e.action.obj if e.action else None,
+                 "object": (e.action.obj or e.action.target) if e.action else None,
                  "outcome": e.outcome.value if e.outcome else None,
                  "feedback": e.feedback}
                 for e in self.episodes.recent(user_id, episodes)

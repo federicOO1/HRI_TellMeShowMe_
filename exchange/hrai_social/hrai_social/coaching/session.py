@@ -1,8 +1,8 @@
 """A coaching session: a person teaches the robot a routine, one executed step at a time.
 
-    "Let me teach you Nonna's tea" / "Ti insegno il tè della nonna"
+    "Let me teach you Nonna's tea"
         -> name "nonna_tea", owner Nonna, author the speaker,
-           recalled by "the usual tea" / "il solito tè"
+           recalled by "the usual tea"
 
 Steps are recorded only after the robot has executed them successfully, so a stored
 routine is always one the robot has actually performed once.
@@ -17,15 +17,8 @@ from hrai_social.memory import Memory, Procedure, Step
 from hrai_social.models import Action, ActionType, User, WorldState
 from hrai_social.reasoning.resolver import resolve
 
-_TEACH_PHRASE = (r"(?:teach you(?: how to make| how to do| to make| to do)?|ti insegno(?: a fare| come si fa)?|"
-                 r"ti mostro come si fa|ti mostro come)\s+(.+)")
-_STOPWORDS = {"the", "a", "an", "how", "to", "make", "do", "prepare", "my", "il", "la", "lo",
-              "i", "le", "gli", "della", "del", "dello", "dei", "di", "come", "si", "fa", "fare",
-              "preparare", "mio", "mia", "per"}
-# Italian words -> English, so that a routine taught in either language gets the same name.
-_TRANSLATE = {"tè": "tea", "te": "tea", "merenda": "snack", "colazione": "breakfast",
-              "pranzo": "lunch", "cena": "dinner"}
-_BACK = {v: k for k, v in _TRANSLATE.items() if k != "te"}
+_TEACH_PHRASE = r"(?:teach you(?: how to make| how to do| to make| to do)?)\s+(.+)"
+_STOPWORDS = {"the", "a", "an", "how", "to", "make", "do", "prepare", "my", "i"}
 
 
 @dataclass
@@ -38,12 +31,22 @@ class CoachingSession:
     steps: list[Step] = field(default_factory=list)
     last: Instruction | None = None
 
+    def holding(self) -> str | None:
+        """What the robot holds at the end of the steps recorded so far."""
+        held = None
+        for s in self.steps:
+            if s.type is ActionType.PICK:
+                held = s.obj
+            elif s.type in (ActionType.PLACE, ActionType.HANDOVER):
+                held = None
+        return held
+
 
 def routine_name(utterance: str, author: User, users: dict[str, User]) -> tuple[str, str, list[str]]:
     """(name, owner, aliases) from "let me teach you Nonna's tea"."""
     m = re.search(_TEACH_PHRASE, utterance.lower())
     phrase = m.group(1).strip(" .!?") if m else ""
-    words = [w.replace("'s", "") for w in re.findall(r"[a-zàèéìòù']+", phrase)]
+    words = [w.replace("'s", "") for w in re.findall(r"[a-z']+", phrase)]
     owner = author.user_id
     rest: list[str] = []
     for w in words:
@@ -52,7 +55,7 @@ def routine_name(utterance: str, author: User, users: dict[str, User]) -> tuple[
         if uid is not None:
             owner = uid
         elif w not in _STOPWORDS:
-            rest.append(_TRANSLATE.get(w, w))
+            rest.append(w)
     if not rest:
         rest = ["routine"]
     names = {n.lower() for u in users.values() for n in u.name.split()} | set(users)
@@ -61,9 +64,6 @@ def routine_name(utterance: str, author: User, users: dict[str, User]) -> tuple[
     activity = " ".join(rest)
     aliases = [phrase] if phrase else []
     aliases += [activity, f"the usual {activity}"]
-    italian = " ".join(_BACK.get(w, w) for w in rest)
-    if italian != activity:
-        aliases += [italian, f"il solito {italian}"]
     return name, owner, aliases
 
 
@@ -121,6 +121,23 @@ def to_actions(instr: Instruction, session: CoachingSession, world: WorldState, 
 
 def as_steps(actions: list[Action]) -> list[Step]:
     return [Step(a.type, obj=a.obj, target=a.target, recipient=a.recipient) for a in actions]
+
+
+def record(session: CoachingSession, actions: list[Action]) -> list[Step]:
+    """Add the steps of an instruction the robot has just carried out; returns them.
+
+    An instruction can use an object the robot was already holding: picked up in a step
+    that failed afterwards (the tray picked up, then no room on the table) or before the
+    lesson. A routine is recalled with empty hands, so its pick goes in front.
+    """
+    steps = as_steps(actions)
+    use = next((s for s in steps if s.type is not ActionType.NAVIGATE), None)
+    if (use is not None and use.type in (ActionType.PLACE, ActionType.HANDOVER)
+            and use.obj != session.holding()):
+        for_whom = session.owner if session.owner != session.author else None
+        steps.insert(steps.index(use), Step(ActionType.PICK, obj=use.obj, recipient=for_whom))
+    session.steps.extend(steps)
+    return steps
 
 
 def summary(steps: list[Step], users: dict[str, User]) -> str:

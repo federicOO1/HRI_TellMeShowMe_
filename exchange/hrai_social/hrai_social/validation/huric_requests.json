@@ -1,0 +1,1189 @@
+{
+ "source": "HuRIC 2.1, https://github.com/crux82/huric (Apache-2.0), commit 685c87c8d650cf4f0479843153ca48caa9c7bc46",
+ "how": "Single-frame Bringing/Giving/Taking English commands for the speaker; the Theme replaced by one of our objects in turn (scripts/build_huric_requests.py).",
+ "requests": [
+  {
+   "id": "huric-3498",
+   "frame": "Bringing",
+   "original": "get me the wallet on the pillow",
+   "text": "get me the cookies",
+   "expected": {
+    "kind": "bring",
+    "category": "jar",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3547",
+   "frame": "Taking",
+   "original": "take the book near the glass on the table",
+   "text": "take the blue mug",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": "blue",
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3558",
+   "frame": "Taking",
+   "original": "take the phone near the tv on the table",
+   "text": "take my cup",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": null,
+    "my": true,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3614",
+   "frame": "Giving",
+   "original": "give me the keys please",
+   "text": "give me the almonds please",
+   "expected": {
+    "kind": "bring",
+    "category": "bowl",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3623",
+   "frame": "Taking",
+   "original": "grab the cover on the bed in the bedroom",
+   "text": "grab the pills",
+   "expected": {
+    "kind": "bring",
+    "category": "medicine",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3624",
+   "frame": "Taking",
+   "original": "grab the cover on the sofa in the living room",
+   "text": "grab the teapot",
+   "expected": {
+    "kind": "bring",
+    "category": "teapot",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3625",
+   "frame": "Taking",
+   "original": "grab the phone near the tv on the table",
+   "text": "grab the red cup",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": "red",
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3635",
+   "frame": "Taking",
+   "original": "please grab the cover on the bed in the living room",
+   "text": "please grab the tray",
+   "expected": {
+    "kind": "bring",
+    "category": "tray",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2253",
+   "frame": "Bringing",
+   "original": "can you bring me the coke from the fridge",
+   "text": "can you bring me the bowl from the fridge",
+   "expected": {
+    "kind": "bring",
+    "category": "bowl",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2257",
+   "frame": "Bringing",
+   "original": "bring me the pillow from the bed",
+   "text": "bring me my mug from the bed",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": null,
+    "my": true,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2273",
+   "frame": "Taking",
+   "original": "get the blue slippers from the bathroom",
+   "text": "get the knife from the bathroom",
+   "expected": {
+    "kind": "bring",
+    "category": "knife",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2280",
+   "frame": "Bringing",
+   "original": "bring me my telephone from the couch",
+   "text": "bring me the cookies from the couch",
+   "expected": {
+    "kind": "bring",
+    "category": "jar",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2282",
+   "frame": "Bringing",
+   "original": "bring me the towel from the bathroom",
+   "text": "bring me the blue mug from the bathroom",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": "blue",
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2289",
+   "frame": "Taking",
+   "original": "robot go get a book for me",
+   "text": "robot go get my cup for me",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": null,
+    "my": true,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2294",
+   "frame": "Taking",
+   "original": "can you grab my wine glass from the dining room",
+   "text": "can you grab the almonds from the dining room",
+   "expected": {
+    "kind": "bring",
+    "category": "bowl",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2300",
+   "frame": "Taking",
+   "original": "get my coat from the closet",
+   "text": "get the pills from the closet",
+   "expected": {
+    "kind": "bring",
+    "category": "medicine",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2340",
+   "frame": "Bringing",
+   "original": "fetch me the tissue box",
+   "text": "fetch me the teapot",
+   "expected": {
+    "kind": "bring",
+    "category": "teapot",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2360",
+   "frame": "Bringing",
+   "original": "would you please bring me my phone from the bed room",
+   "text": "would you please bring me the red cup from the bed room",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": "red",
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2370",
+   "frame": "Bringing",
+   "original": "bring me yogurt from the fridge",
+   "text": "bring me the tray from the fridge",
+   "expected": {
+    "kind": "bring",
+    "category": "tray",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2416",
+   "frame": "Taking",
+   "original": "grab the box on the left of the desktop",
+   "text": "grab the bowl",
+   "expected": {
+    "kind": "bring",
+    "category": "bowl",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2434",
+   "frame": "Giving",
+   "original": "give me the towel",
+   "text": "give me my mug",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": null,
+    "my": true,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3038",
+   "frame": "Bringing",
+   "original": "bring me a glass of water",
+   "text": "bring me the knife",
+   "expected": {
+    "kind": "bring",
+    "category": "knife",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3040",
+   "frame": "Bringing",
+   "original": "bring me the cookie jar",
+   "text": "bring me the cookies",
+   "expected": {
+    "kind": "bring",
+    "category": "jar",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3041",
+   "frame": "Bringing",
+   "original": "bring me the glasses",
+   "text": "bring me the blue mug",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": "blue",
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3047",
+   "frame": "Bringing",
+   "original": "can you bring me my tablet",
+   "text": "can you bring me my cup",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": null,
+    "my": true,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3056",
+   "frame": "Taking",
+   "original": "could you take the knife on the cutting board",
+   "text": "could you take the almonds",
+   "expected": {
+    "kind": "bring",
+    "category": "bowl",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3077",
+   "frame": "Taking",
+   "original": "grab the beer pack near the kitchen door",
+   "text": "grab the pills",
+   "expected": {
+    "kind": "bring",
+    "category": "medicine",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3078",
+   "frame": "Taking",
+   "original": "grab the book with the blue cover",
+   "text": "grab the teapot",
+   "expected": {
+    "kind": "bring",
+    "category": "teapot",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3079",
+   "frame": "Taking",
+   "original": "grab the cake plate",
+   "text": "grab the red cup",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": "red",
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3080",
+   "frame": "Taking",
+   "original": "grab the key lanyard",
+   "text": "grab the tray",
+   "expected": {
+    "kind": "bring",
+    "category": "tray",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3081",
+   "frame": "Taking",
+   "original": "grab this mug",
+   "text": "grab the bowl",
+   "expected": {
+    "kind": "bring",
+    "category": "bowl",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3099",
+   "frame": "Taking",
+   "original": "please take some pasta from the kitchen cabinet",
+   "text": "please take my mug from the kitchen cabinet",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": null,
+    "my": true,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3115",
+   "frame": "Bringing",
+   "original": "robot can you bring the cornflakes box from the kitchen table",
+   "text": "robot can you bring the knife from the kitchen table",
+   "expected": {
+    "kind": "bring",
+    "category": "knife",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3130",
+   "frame": "Taking",
+   "original": "take a coffee mug",
+   "text": "take the cookies",
+   "expected": {
+    "kind": "bring",
+    "category": "jar",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3133",
+   "frame": "Taking",
+   "original": "take my wristwatch",
+   "text": "take the blue mug",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": "blue",
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3134",
+   "frame": "Taking",
+   "original": "take the apple jam jar",
+   "text": "take my cup",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": null,
+    "my": true,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3135",
+   "frame": "Taking",
+   "original": "take the beer cans in the kitchen",
+   "text": "take the almonds",
+   "expected": {
+    "kind": "bring",
+    "category": "bowl",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3136",
+   "frame": "Taking",
+   "original": "take the black paperback from the bookshelf",
+   "text": "take the pills from the bookshelf",
+   "expected": {
+    "kind": "bring",
+    "category": "medicine",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3137",
+   "frame": "Taking",
+   "original": "take the bottle of water on the table",
+   "text": "take the teapot",
+   "expected": {
+    "kind": "bring",
+    "category": "teapot",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3138",
+   "frame": "Taking",
+   "original": "take the cereal box",
+   "text": "take the red cup",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": "red",
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3141",
+   "frame": "Taking",
+   "original": "take the corn can on the kitchen table",
+   "text": "take the tray",
+   "expected": {
+    "kind": "bring",
+    "category": "tray",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3142",
+   "frame": "Taking",
+   "original": "take the forks from the dishwasher",
+   "text": "take the bowl from the dishwasher",
+   "expected": {
+    "kind": "bring",
+    "category": "bowl",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3143",
+   "frame": "Taking",
+   "original": "take the glass jar",
+   "text": "take my mug",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": null,
+    "my": true,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3144",
+   "frame": "Taking",
+   "original": "take the knife with the black handle",
+   "text": "take the knife",
+   "expected": {
+    "kind": "bring",
+    "category": "knife",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3146",
+   "frame": "Taking",
+   "original": "take the orange juice from the fridge",
+   "text": "take the cookies from the fridge",
+   "expected": {
+    "kind": "bring",
+    "category": "jar",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3147",
+   "frame": "Taking",
+   "original": "take the salt box",
+   "text": "take the blue mug",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": "blue",
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3272",
+   "frame": "Bringing",
+   "original": "bring me a chair from the studio",
+   "text": "bring me my cup from the studio",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": null,
+    "my": true,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3273",
+   "frame": "Bringing",
+   "original": "bring me a fork from the press",
+   "text": "bring me the almonds from the press",
+   "expected": {
+    "kind": "bring",
+    "category": "bowl",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3274",
+   "frame": "Bringing",
+   "original": "robot can you bring me a bath towel",
+   "text": "robot can you bring me the pills",
+   "expected": {
+    "kind": "bring",
+    "category": "medicine",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3275",
+   "frame": "Bringing",
+   "original": "robot can you bring me a magazine",
+   "text": "robot can you bring me the teapot",
+   "expected": {
+    "kind": "bring",
+    "category": "teapot",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3276",
+   "frame": "Bringing",
+   "original": "robot can you bring me my reading glasses from the bedroom",
+   "text": "robot can you bring me the red cup from the bedroom",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": "red",
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3280",
+   "frame": "Giving",
+   "original": "robot can you pass me the television remote",
+   "text": "robot can you pass me the tray",
+   "expected": {
+    "kind": "bring",
+    "category": "tray",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3281",
+   "frame": "Taking",
+   "original": "take the laptop near the table of the dining room",
+   "text": "take the bowl",
+   "expected": {
+    "kind": "bring",
+    "category": "bowl",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3283",
+   "frame": "Taking",
+   "original": "take the phone near the table at your right",
+   "text": "take my mug",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": null,
+    "my": true,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3284",
+   "frame": "Taking",
+   "original": "take the mug on the table in the living room",
+   "text": "take the knife",
+   "expected": {
+    "kind": "bring",
+    "category": "knife",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3285",
+   "frame": "Taking",
+   "original": "take my jacket from the jacket hook in my bedroom",
+   "text": "take the cookies from the jacket hook in my bedroom",
+   "expected": {
+    "kind": "bring",
+    "category": "jar",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3287",
+   "frame": "Bringing",
+   "original": "bring me my book from the table",
+   "text": "bring me the blue mug from the table",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": "blue",
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3288",
+   "frame": "Bringing",
+   "original": "bring me my coat",
+   "text": "bring me my cup",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": null,
+    "my": true,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3289",
+   "frame": "Bringing",
+   "original": "bring me my towel",
+   "text": "bring me the almonds",
+   "expected": {
+    "kind": "bring",
+    "category": "bowl",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3290",
+   "frame": "Bringing",
+   "original": "bring me the remote control",
+   "text": "bring me the pills",
+   "expected": {
+    "kind": "bring",
+    "category": "medicine",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3291",
+   "frame": "Bringing",
+   "original": "bring me the towel from the drawer",
+   "text": "bring me the teapot from the drawer",
+   "expected": {
+    "kind": "bring",
+    "category": "teapot",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3292",
+   "frame": "Bringing",
+   "original": "bring over the gray folder",
+   "text": "bring over the red cup",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": "red",
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3308",
+   "frame": "Taking",
+   "original": "could you pick up the telephone",
+   "text": "could you pick up the tray",
+   "expected": {
+    "kind": "bring",
+    "category": "tray",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3320",
+   "frame": "Taking",
+   "original": "get a fork from the drawer",
+   "text": "get the bowl from the drawer",
+   "expected": {
+    "kind": "bring",
+    "category": "bowl",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3321",
+   "frame": "Bringing",
+   "original": "get me my catalogue on the bedside table",
+   "text": "get me my mug on the bedside table",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": null,
+    "my": true,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3322",
+   "frame": "Bringing",
+   "original": "get me my jacket",
+   "text": "get me the knife",
+   "expected": {
+    "kind": "bring",
+    "category": "knife",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3323",
+   "frame": "Bringing",
+   "original": "get me my towel",
+   "text": "get me the cookies",
+   "expected": {
+    "kind": "bring",
+    "category": "jar",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3324",
+   "frame": "Taking",
+   "original": "get my computer from the seat",
+   "text": "get the blue mug from the seat",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": "blue",
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3333",
+   "frame": "Bringing",
+   "original": "i want to watch tv bring me the remote",
+   "text": "i want to watch tv bring me my cup",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": null,
+    "my": true,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3340",
+   "frame": "Taking",
+   "original": "let 's go get my book in the living room",
+   "text": "let's go get the almonds",
+   "expected": {
+    "kind": "bring",
+    "category": "bowl",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3349",
+   "frame": "Taking",
+   "original": "please pick up the phone",
+   "text": "please pick up the pills",
+   "expected": {
+    "kind": "bring",
+    "category": "medicine",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3356",
+   "frame": "Bringing",
+   "original": "robot can you bring me a towel",
+   "text": "robot can you bring me the teapot",
+   "expected": {
+    "kind": "bring",
+    "category": "teapot",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3357",
+   "frame": "Bringing",
+   "original": "robot can you bring me the phone",
+   "text": "robot can you bring me the red cup",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": "red",
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3358",
+   "frame": "Bringing",
+   "original": "robot can you bring me the telephone",
+   "text": "robot can you bring me the tray",
+   "expected": {
+    "kind": "bring",
+    "category": "tray",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3361",
+   "frame": "Bringing",
+   "original": "robot can you get me a glass of water from the kitchen",
+   "text": "robot can you get me the bowl from the kitchen",
+   "expected": {
+    "kind": "bring",
+    "category": "bowl",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3365",
+   "frame": "Giving",
+   "original": "robot can you pass me a plastic plate",
+   "text": "robot can you pass me my mug",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": null,
+    "my": true,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3366",
+   "frame": "Giving",
+   "original": "robot can you pass me a plate",
+   "text": "robot can you pass me the knife",
+   "expected": {
+    "kind": "bring",
+    "category": "knife",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-3367",
+   "frame": "Giving",
+   "original": "robot can you pass me the remote for the television",
+   "text": "robot can you pass me the cookies for the television",
+   "expected": {
+    "kind": "bring",
+    "category": "jar",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2674",
+   "frame": "Bringing",
+   "original": "bring me the bottle",
+   "text": "bring me the blue mug",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": "blue",
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2708",
+   "frame": "Taking",
+   "original": "go get the book",
+   "text": "go get my cup",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": null,
+    "my": true,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2732",
+   "frame": "Taking",
+   "original": "please get the cushion from the bed",
+   "text": "please get the almonds from the bed",
+   "expected": {
+    "kind": "bring",
+    "category": "bowl",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2758",
+   "frame": "Giving",
+   "original": "give me one apple from the table",
+   "text": "give me the pills",
+   "expected": {
+    "kind": "bring",
+    "category": "medicine",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2638",
+   "frame": "Taking",
+   "original": "catch the phone at the right of the desk",
+   "text": "catch the teapot",
+   "expected": {
+    "kind": "bring",
+    "category": "teapot",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2639",
+   "frame": "Taking",
+   "original": "catch the pillow",
+   "text": "catch the red cup",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": "red",
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2650",
+   "frame": "Taking",
+   "original": "grab the cigarettes next to the phone",
+   "text": "grab the tray",
+   "expected": {
+    "kind": "bring",
+    "category": "tray",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2651",
+   "frame": "Taking",
+   "original": "grab the bottle",
+   "text": "grab the bowl",
+   "expected": {
+    "kind": "bring",
+    "category": "bowl",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2652",
+   "frame": "Taking",
+   "original": "grab the pillow at the left of the couch",
+   "text": "grab my mug",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": null,
+    "my": true,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2662",
+   "frame": "Taking",
+   "original": "take the bottle near the fridge",
+   "text": "take the knife",
+   "expected": {
+    "kind": "bring",
+    "category": "knife",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2663",
+   "frame": "Taking",
+   "original": "take the case at the left of the box",
+   "text": "take the cookies",
+   "expected": {
+    "kind": "bring",
+    "category": "jar",
+    "color": null,
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2667",
+   "frame": "Taking",
+   "original": "take the phone on the couch",
+   "text": "take the blue mug",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": "blue",
+    "my": false,
+    "recipient": null
+   }
+  },
+  {
+   "id": "huric-2668",
+   "frame": "Taking",
+   "original": "take the phone on the left of the pc",
+   "text": "take my cup",
+   "expected": {
+    "kind": "bring",
+    "category": "mug",
+    "color": null,
+    "my": true,
+    "recipient": null
+   }
+  }
+ ]
+}

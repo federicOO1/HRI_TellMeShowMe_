@@ -1,38 +1,38 @@
-# Copione per il video (python -m hrai_social.tablet --script scripts/video_demo.txt --pace 1)
-# Interazioni 1 + 2: "my mug" dalla memoria, anteprima, correzione, consenso
+# Script for the video (python -m hrai_social.tablet --script scripts/video_demo.txt --pace 1)
+# Interactions 1 + 2: "my mug" from memory, preview, correction, consent
 /as nonna
 Bring me my mug
 No, it's hot, take it by the handle
 Yes, go ahead
-# Interazione 1, caso difficile: "quella tazza", domanda, poi il gesto
+# Interaction 1, difficult case: "that cup", a question, then the gesture
 /reset
-@luca Portami quella tazza
-@luca Quella rossa
+@luca Bring me that cup
+@luca The red one
 /reset
 /point red_mug
 @luca Bring me that cup
-# Interazione 3: utente con fiducia alta, nessuna anteprima
+# Interaction 3: a user with high trust, no preview
 /reset
 @luca Give me the bowl
-# Interazione 4: Luca insegna il tè di Nonna
+# Interaction 4: Luca teaches Nonna's tea, as in the proposal. The tray stays on the
+# counter: in Gazebo the part of the table the arm can reach is already taken.
 /reset
 /as luca
 Let me teach you Nonna's tea
-Put the tray on the table
 Put the mug on the tray
 Now the teapot
 Bring the tray to Nonna
 That's it
-# 4b e richiamo: regola di famiglia alle 11, poi alle 16:30
+# 4b and recall: a family rule at 11:00, then the routine at 16:30
 /reset
 /as nonna
 /time 11:00
-Il solito tè, per favore
-No, grazie
+The usual tea, please
+No, thanks
 /time 16:30
 The usual tea, please
 Yes
-# Interazione 5: norme e rifiuto, identità incerta
+# Interaction 5: norms and refusal, unsure who is speaking
 /reset
 @luca Give me the knife
 @luca Yes
@@ -43,4 +43,18 @@ Give me the knife
 Bring me the bowl
 /unsure
 It's me, Nonna
+# Interaction 5b, easy: Luca wants to bring the cookies to Nonna, who is diabetic.
+# The robot offers the almonds (Nonna has had them before) with a fun fact for the child.
+/reset
+/time 16:30
+@luca Bring the cookies to Nonna
+@luca Yes
+# Interaction 5b, difficult: Nonna turns down two offers and insists; the robot holds firm,
+# kindly and only once, and does not repeat the offers she turned down.
+/reset
+/time 16:30
+/as nonna
+Could you bring me the cookies?
+No
+No, I want the cookies
 /memory nonna
