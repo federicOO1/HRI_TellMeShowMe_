@@ -9,7 +9,9 @@
 Options: --voice auto|say|piper|espeak|off, --db FILE (keep the memory between sessions),
 --log DIR (default runs/latest), --pace SECONDS (pause between script lines), --no-color,
 --llm off|replay|live (what the templates do not understand goes to a local LLM through Ollama:
-replay = recorded answers only, live = ask Ollama; default: $HRAI_LLM, else off).
+replay = recorded answers only, live = ask Ollama; default: $HRAI_LLM, else off),
+--mic [auto|sounddevice|parec[:DEVICE]] (speak instead of typing: press Enter on an empty line, or
+type "@luca" alone, then speak; needs requirements-speech.txt, see perception/speech.py).
 Type /help inside for the commands.
 
 With --robot ros the session runs in the social node (`ros2 run hrai_social social_node`, in the
@@ -20,16 +22,46 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time as wall
 from pathlib import Path
 
 from hrai_social.reasoning import llm as llm_parser
+from hrai_social.scenario import build_users, build_world
 from hrai_social.tablet.session import TabletSession, TurnRecord
 from hrai_social.tablet.views import Style, inner_view, said_rows, tablet_view
 from hrai_social.tablet.voice import Voice
 
 DEFAULT_LOG = Path("runs") / "latest"
+SAY_AGAIN = "Sorry, I didn't catch that. Could you say it again?"
+
+
+class Ears:
+    """Speech input (perception/speech.py), loaded on first use: Whisper takes a few seconds."""
+
+    def __init__(self, source: str = "auto", out=print):
+        self.source, self.out = source, out
+        self.listener = None
+
+    def load(self) -> None:
+        """Raises RuntimeError with the reason if speech input cannot work here."""
+        if self.listener is not None:
+            return
+        from hrai_social.perception.speech import Listener, Transcriber, vocabulary
+        names = {uid: user.name for uid, user in build_users().items()}
+        self.out("loading speech recognition (Whisper)...")
+        try:
+            transcriber = Transcriber(prompt=vocabulary(names, build_world().objects.values()))
+            self.listener = Listener(self.source, transcriber)
+        except ImportError as err:
+            raise RuntimeError(f"speech input needs its packages ({err.name}): "
+                               "pip install -r requirements-speech.txt") from err
+        self.out(f"speech recognition ready (Whisper {transcriber.name} on {transcriber.device})")
+
+    def listen(self, source: str | None = None):
+        self.load()
+        return self.listener.listen(source)
 
 
 def unsaid(said: list[str], shown: list[str]) -> list[str]:
@@ -46,8 +78,9 @@ class Console:
     same interface, whose robot speaks while it acts (`live`)."""
 
     def __init__(self, session: TabletSession, view: str, voice: Voice, log_dir: Path | None,
-                 color: bool, out=print):
+                 color: bool, out=print, ears: Ears | None = None):
         self.session, self.view, self.voice, self.out = session, view, voice, out
+        self.ears = ears if ears is not None else Ears(out=out)
         self.style = Style(color)
         self.log = None
         self._shown: list[str] = []   # the robot's sentences of this turn already shown (live)
@@ -68,12 +101,20 @@ class Console:
         extra = f" ↗{s.pointing}" if s.pointing else ""
         return f"[{who}{extra}] > "
 
-    def step(self, line: str) -> bool:
-        """Handle one line; False when the session should end."""
+    def step(self, line: str, events: list[str] | None = None) -> bool:
+        """Handle one line; False when the session should end. `events` go first in the inner
+        state (what the microphone heard)."""
+        if re.match(r"\s*/hear\b", line, re.IGNORECASE):
+            path = line.strip()[5:].strip()
+            if not path:
+                self.out(self.style.dim("  /hear FILE.wav: the current speaker says what the recording says"))
+                return True
+            return self.listen(source=f"wav:{path}")
         self._shown, self._heard = [], False
         rec = self.session.handle(line)
         if rec is None:
             return True
+        rec.events[:0] = events or []
         if rec.kind == "command" and rec.output and rec.output[0] in ("quit", "q", "exit"):
             return False
         if rec.kind == "command" and rec.output and rec.output[0] == "voice":
@@ -91,6 +132,30 @@ class Console:
             self.voice.say(text)
         self._log(rec)
         return True
+
+    def listen(self, who: str | None = None, source: str | None = None) -> bool:
+        """Push to talk: hear one utterance, then handle it like a typed line. `who`: the user id
+        of the person speaking, as with "@luca"; `source`: e.g. wav:FILE instead of the microphone."""
+        self.voice.wait()                       # never listen while the robot is speaking
+        if source is None:
+            self.out(self.style.dim("  (listening: speak now)"))
+        try:
+            heard = self.ears.listen(source)
+        except (RuntimeError, OSError, ValueError) as err:
+            self.out(self.style.dim(f"  no speech input: {err}. Type instead."))
+            return True
+        if heard is None:
+            self.out(self.style.dim("  (nothing heard)"))
+            return True
+        if not heard.sure:                      # too unsure to act on: ask, do not guess
+            self.out(self.style.dim(f"  {heard.describe()}"))
+            if self.view in ("tablet", "both"):
+                for row in said_rows(SAY_AGAIN, self.style):
+                    self.out(row)
+            self.voice.say(SAY_AGAIN)
+            return True
+        line = f"@{who} {heard.text}" if who else heard.text
+        return self.step(line, events=[heard.describe()])
 
     def _on_heard(self, rec: TurnRecord) -> None:
         """A remote robot heard a line and starts acting: show who said what now."""
@@ -160,6 +225,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--no-color", action="store_true")
     p.add_argument("--llm", choices=llm_parser.MODES, default=None,
                    help="LLM fallback parser (Ollama): off, replay (recorded answers) or live")
+    p.add_argument("--mic", nargs="?", const="auto", default=None, metavar="SOURCE",
+                   help="speak instead of typing: Enter on an empty line listens "
+                        "(SOURCE: auto, sounddevice or parec[:DEVICE]; default auto)")
     a = p.parse_args(argv)
     color = not a.no_color and sys.stdout.isatty()
 
@@ -182,12 +250,22 @@ def main(argv: list[str] | None = None) -> None:
     else:
         session = TabletSession(robot=a.robot, db=a.db, llm=llm_parser.make(a.llm))
     voice = Voice(a.voice)
-    console = Console(session, a.view, voice, None if a.no_log else Path(a.log), color)
+    ears = Ears(a.mic or "auto")
+    console = Console(session, a.view, voice, None if a.no_log else Path(a.log), color, ears=ears)
     llm_mode = ("the node's" if a.robot == "ros"        # set by the node's parameter, not here
                 else getattr(getattr(session, "llm", None), "mode", "off"))
     print(console.style.head("TIAGo tablet · Tell Me, Show Me") +
           console.style.dim(f"   (voice: {voice.engine}; robot: {a.robot}; "
-                            f"llm: {llm_mode}; /help for commands)"))
+                            f"llm: {llm_mode}; mic: {a.mic or 'off'}; /help for commands)"))
+    mic = a.mic is not None and not a.script
+    if mic:
+        try:
+            ears.load()
+            print(console.style.dim("Press Enter on an empty line and speak (\"@luca\" alone: Luca "
+                                    "speaks), or type as before."))
+        except RuntimeError as err:
+            print(console.style.dim(f"no speech input: {err}. Type instead."))
+            mic = False
     try:
         if a.script:
             for raw in Path(a.script).read_text(encoding="utf-8").splitlines():
@@ -206,7 +284,8 @@ def main(argv: list[str] | None = None) -> None:
                     line = input(console.prompt())
                 except EOFError:
                     break
-                if not console.step(line):
+                talk = re.fullmatch(r"\s*(?:@(\w+))?\s*", line) if mic else None
+                if not (console.listen(who=talk.group(1)) if talk else console.step(line)):
                     break
     except KeyboardInterrupt:
         pass

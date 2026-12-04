@@ -10,7 +10,7 @@ Social layer of the "Tell Me, Show Me" TIAGo home assistant. Pure Python core (n
 | `reasoning/` | Dialogue manager: intents, reference resolution, clarification, refusal, negotiation, routines; LLM fallback parser (`llm.py`, Ollama) |
 | `scenario.py` | Nonna Rosa, Luca, the flat of `home.world`, family norms, past episodes |
 | `robot_api/` | `RobotAPI` interface and `MockRobot` backend |
-| `perception/` | Speaker identification (voice + face + location), social signals (approve / reject / stop) |
+| `perception/` | Speaker identification (voice + face + location), social signals (approve / reject / stop), speech input (`speech.py`: Silero VAD + faster-whisper) |
 | `knowledge/` | Object knowledge and derivations, risk, general and family norms, `RuleLayer` |
 | `memory/` | SQLite: user profiles with trust log, episodes, taught procedures, snapshots |
 | `preview/` | Gating, narration, consent and re-plan (`PreviewManager`) |
@@ -111,6 +111,52 @@ In the simulation's container under Docker Desktop (Windows), Ollama running in 
 ```bash
 HRAI_LLM_HOST=http://host.docker.internal:11434 ros2 run hrai_social social_node --ros-args -p llm:=live
 ```
+
+## Speech input (microphone)
+
+The simulator has no audio, so the person's voice comes from the computer's microphone (HRI-5,
+existing models only): Silero VAD finds where an utterance starts and ends, faster-whisper
+transcribes it, and the tablet handles the text exactly like a typed line
+(`perception/speech.py`). It is push to talk: the tablet listens only when asked, after the
+robot has finished speaking, so it never hears itself. Typing always works as well.
+
+```bash
+.venv/bin/pip install -r requirements-speech.txt
+.venv/bin/python -m hrai_social.tablet --mic            # Enter on an empty line, then speak
+```
+
+- Enter on an empty line listens as the current speaker; `@luca` alone listens as Luca.
+- `/hear FILE.wav` reads a recording instead (16 kHz, mono, 16-bit), e.g. a sentence spoken by a
+  text-to-speech voice: a check without a microphone.
+- What was heard goes first in the inner state: `microphone: "Bring me my mug, please." (2.2 s of
+  speech, transcribed in 1918 ms, log-prob -0.25)`. When Whisper is unsure (mean log-probability
+  below -1, or likely no speech) the robot does not act: "Sorry, I didn't catch that. Could you
+  say it again?"
+- `--mic auto` uses `sounddevice` if it finds an input device, otherwise `parec`.
+  `--mic parec[:DEVICE]` or `--mic sounddevice` choose one.
+- `$HRAI_ASR_MODEL` (default `small`), `$HRAI_ASR_DEVICE` (`auto`: the GPU if the CUDA 12
+  libraries are there, otherwise the CPU with int8).
+
+On the CPU (int8, model `small`) Whisper loads in about 4.5 s and transcribes a short sentence
+in about 1.9 s.
+
+**WSL.** WSLg passes the Windows microphone on through PulseAudio
+(`PULSE_SERVER=unix:/mnt/wslg/PulseServer`, source `RDPSource`). `parec` comes with
+`pulseaudio-utils`; without root, unpack the package and point `$HRAI_PAREC` at it:
+
+```bash
+mkdir -p ~/.cache/audio-debs ~/.local/audio && cd ~/.cache/audio-debs
+apt-get download pulseaudio-utils libpulse0 libsndfile1 libasyncns0 libflac12t64 libmp3lame0 \
+  libmpg123-0t64 libogg0 libopus0 libvorbis0a libvorbisenc2      # Ubuntu 24.04 names
+for d in *.deb; do dpkg -x "$d" ~/.local/audio; done
+cd -                                                              # back to exchange/hrai_social
+export HRAI_PAREC=~/.local/audio/usr/bin/parec
+export LD_LIBRARY_PATH=~/.local/audio/usr/lib/x86_64-linux-gnu:~/.local/audio/usr/lib/x86_64-linux-gnu/pulseaudio
+.venv/bin/python -m hrai_social.tablet --mic parec
+```
+
+Windows must let desktop apps use the microphone (Settings, Privacy, Microphone). With
+`--robot ros` the tablet runs in the simulation's container, which has no audio yet.
 
 ## Functional validation (report §6.3)
 

@@ -12,6 +12,8 @@ controls that stand in for perception: who is speaking, what they point at, the 
     /time 16:30                     set the clock (family rules depend on it)
     /move luca armchair             a person moves (bystanders, who is near whom)
     /where  /who  /memory nonna     show the world, the people, what the robot knows
+    /hear FILE.wav                  the current speaker says what the recording says
+    (Enter on an empty line)        with --mic: listen to the microphone; "@luca" alone: Luca
     /voice on|off   /reset   /help   /quit
 
 Every handled line returns a TurnRecord, which the views render and the log stores.

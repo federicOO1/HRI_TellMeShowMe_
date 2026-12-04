@@ -297,10 +297,11 @@ class Listener:
         self.spec, self.transcriber, self.cfg = source, transcriber, cfg
         self.vad = vad or SileroVAD()
 
-    def listen(self) -> Heard | None:
-        """None: nothing was said before the timeout."""
+    def listen(self, spec: str | None = None) -> Heard | None:
+        """None: nothing was said before the timeout. `spec`: another source for this time only
+        (e.g. wav:FILE)."""
         import numpy as np
-        source = open_source(self.spec)
+        source = open_source(spec or self.spec)
         self.vad.reset()
         ep = Endpointer(self.cfg)
         try:
