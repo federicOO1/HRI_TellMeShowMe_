@@ -76,8 +76,8 @@ class Demo:
         self.hear(NONNA, "No, it's hot, take it by the handle")
         self.hear(NONNA, "Yes, go ahead")
         self.title("Interaction 1, difficult · 'that cup': the robot asks, or the person shows")
-        self.hear(LUCA, "Portami quella tazza")
-        self.hear(LUCA, "Quella rossa")
+        self.hear(LUCA, "Bring me that cup")
+        self.hear(LUCA, "The red one")
         self.new_world()
         self.hear(LUCA, "Bring me that cup", pointing="red_mug")
 
@@ -85,7 +85,7 @@ class Demo:
         self.title("Interaction 2, later · the learned preference applies to a cold mug")
         self.new_world()
         self.hear(NONNA, "Pass me the red mug")
-        self.hear(NONNA, "Sì, va bene")
+        self.hear(NONNA, "Yes, that's fine")
 
     def scene_3(self) -> None:
         self.title("Interaction 3 · same kind of request, trusting user (Luca, high trust)")
@@ -102,8 +102,8 @@ class Demo:
         self.title("Interaction 4b · at 11:00 Nonna asks for it: a family rule")
         self.new_world()
         self.robot.world.clock = time(11, 0)
-        self.hear(NONNA, "Il solito tè, per favore")
-        self.hear(NONNA, "No, grazie")
+        self.hear(NONNA, "The usual tea, please")
+        self.hear(NONNA, "No, thanks")
         self.title("Interaction 4, recall · at 16:30 the robot does what Luca taught")
         self.new_world()
         self.robot.world.clock = time(16, 30)
@@ -112,7 +112,7 @@ class Demo:
         tray = [o.name for o in self.robot.world.contents_of("tray")]
         self.note(f"the tray is now with {self.robot.world.obj('tray').location}, with {', '.join(tray)}")
         self.note("Luca tries to teach it again")
-        self.hear(LUCA, "Ti insegno il tè della nonna")
+        self.hear(LUCA, "Let me teach you Nonna's tea")
 
     def scene_5(self) -> None:
         self.title("Interaction 5 · norms and refusal")
@@ -139,7 +139,7 @@ class Demo:
         self.title("Interaction 5b, difficult · Nonna wants the cookies herself and insists")
         self.new_world()
         self.robot.world.clock = time(16, 30)
-        self.hear(NONNA, "Portami i biscotti")
+        self.hear(NONNA, "Could you bring me the cookies?")
         self.hear(NONNA, "No")
         self.hear(NONNA, "No, I want the cookies")
         self.note("later she asks again: the robot does not repeat the offers she turned down")

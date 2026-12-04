@@ -1,7 +1,7 @@
 """Experiment 5: when a person's restriction forbids a request, does the robot negotiate well? (§6.3)
 
-Every request that a restriction forbids (requester x recipient x object, in English and
-Italian, before and after tea time) goes through the whole dialogue manager, with three
+Every request that a restriction forbids (requester x recipient x object, in two phrasings,
+before and after tea time) goes through the whole dialogue manager, with three
 scripted persons:
 - accepts:  yes to the first offer (and to the preview, if one is shown);
 - second:   no to the first offer, yes to the second (if there is one);
@@ -30,10 +30,11 @@ from hrai_social.scenario import (TEA_PROCEDURE, build_alternatives, build_histo
 from hrai_social.validation.norms import spec
 
 CLOCKS = (time(10, 0), time(16, 30))
-REQUESTS = {   # (to me, to someone else) per language
-    "cookie_jar": {"en": ("Bring me the cookies", "Bring the cookies to {name}"),
-                   "it": ("Portami i biscotti", "Porta i biscotti a {name}")},
+REQUESTS = {   # (to me, to someone else), one pair per phrasing
+    "cookie_jar": (("Bring me the cookies", "Bring the cookies to {name}"),
+                   ("Could you get me the cookies?", "Could you take the cookies over to {name}?")),
 }
+PHRASINGS = (1, 2)
 BEHAVIOURS = ("accepts", "second", "declines", "insists")
 
 
@@ -75,15 +76,16 @@ def _offers(dm) -> list:
     return list(q.payload.offers) if q is not None and q.kind == "negotiate" else []
 
 
-def _text(req: str, rec: str, obj: str, lang: str, users) -> str:
-    to_me, to_other = REQUESTS.get(obj, {}).get(lang, (f"Bring me the {obj}", f"Bring the {obj} to {{name}}"))
+def _text(req: str, rec: str, obj: str, phrasing: int, users) -> str:
+    plain = (f"Bring me the {obj}", f"Bring the {obj} to {{name}}")
+    to_me, to_other = REQUESTS.get(obj, (plain,) * len(PHRASINGS))[phrasing - 1]
     return to_me if req == rec else to_other.format(name=users[rec].name.split()[0])
 
 
-def dialogue(req: str, rec: str, obj: str, lang: str, clock: time, behaviour: str) -> dict:
+def dialogue(req: str, rec: str, obj: str, phrasing: int, clock: time, behaviour: str) -> dict:
     memory, robot, dm = _session(clock)
     users = memory.profiles.users
-    text = _text(req, rec, obj, lang, users)
+    text = _text(req, rec, obj, phrasing, users)
     reply = dm.hear(text, req)
     negotiations, declined, repeated, accepted = [], [], 0, None
     if _offers(dm):
@@ -128,7 +130,7 @@ def dialogue(req: str, rec: str, obj: str, lang: str, clock: time, behaviour: st
                      else world.obj(accepted.item).location == rec)
     memory.close()
     return {
-        "requester": req, "recipient": rec, "object": obj, "lang": lang,
+        "requester": req, "recipient": rec, "object": obj, "phrasing": phrasing,
         "clock": clock.strftime("%H:%M"), "behaviour": behaviour,
         "offers": [[o.item for o in neg] for neg in negotiations],
         "sources": [o.source for o in negotiations[0]] if negotiations else [],
@@ -142,8 +144,8 @@ def dialogue(req: str, rec: str, obj: str, lang: str, clock: time, behaviour: st
 
 def run() -> dict:
     cases = restricted_cases()
-    rows = [dialogue(req, rec, obj, lang, clock, b)
-            for (req, rec, obj), lang, clock, b in product(cases, ("en", "it"), CLOCKS, BEHAVIOURS)]
+    rows = [dialogue(req, rec, obj, phrasing, clock, b)
+            for (req, rec, obj), phrasing, clock, b in product(cases, PHRASINGS, CLOCKS, BEHAVIOURS)]
     first = [r for r in rows if r["behaviour"] == "accepts"]
     accepted = [r for r in rows if r["accepted"] is not None]
     insists = [r for r in rows if r["behaviour"] == "insists" and r["offers"]]
@@ -161,7 +163,7 @@ def run() -> dict:
         "accepted_delivered": sum(1 for r in accepted if r["delivered"]),
         "insisted": len(insists),
         "held_firm": sum(r["held_firm"] for r in insists),
-        "first_offers": [{"requester": r["requester"], "recipient": r["recipient"], "lang": r["lang"],
+        "first_offers": [{"requester": r["requester"], "recipient": r["recipient"], "phrasing": r["phrasing"],
                           "clock": r["clock"], "offers": r["offers"][0] if r["offers"] else [],
                           "sources": r["sources"]} for r in first],
     }

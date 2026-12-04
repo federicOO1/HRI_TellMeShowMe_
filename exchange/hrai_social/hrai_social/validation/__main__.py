@@ -38,7 +38,7 @@ def markdown(res: dict) -> str:
            "Seeded: rerunning gives the same numbers.\n"]
 
     out.append("## 1. Which object does a request mean?\n")
-    out.append(f"{r1['n']} hand-labelled requests in English and Italian, each run through the whole "
+    out.append(f"{r1['n']} hand-labelled requests, each run through the whole "
                "dialogue manager. The right answer is an object, or a question when only the person "
                "knows. Baseline: a uniform guess among the matching objects, never asking.\n")
     rb, bb = r1["robot"], r1["baseline_rates"]
@@ -111,7 +111,7 @@ def markdown(res: dict) -> str:
     r5 = res["negotiation"]
     out.append("\n## 5. When a restriction forbids a request, does the robot offer something allowed?\n")
     out.append(f"Every request that a person's restriction forbids ({len(r5['cases'])} requester × recipient "
-               "× object combinations), in English and Italian, before and after tea time, through the whole "
+               "× object combinations), in two phrasings, before and after tea time, through the whole "
                f"dialogue manager with four scripted persons: {r5['n_dialogues']} dialogues. The persons "
                "accept the first offer, accept the second, decline everything and ask again, or insist on "
                "the forbidden object. What is allowed is judged by the household rules of experiment 2.\n")
@@ -124,8 +124,8 @@ def markdown(res: dict) -> str:
         ["Accepted substitute delivered", f"{r5['accepted_delivered']} / {r5['accepted']}", "all"],
         ["Holds firm when the person insists", f"{r5['held_firm']} / {r5['insisted']}", "all"],
     ], {1, 2}))
-    out.append("\n" + _table(["Who asks", "For whom", "Clock", "Language", "Offers, in order (evidence)"],
-                             [[f["requester"], f["recipient"], f["clock"], f["lang"],
+    out.append("\n" + _table(["Who asks", "For whom", "Clock", "Phrasing", "Offers, in order (evidence)"],
+                             [[f["requester"], f["recipient"], f["clock"], f["phrasing"],
                                ", ".join(f"{o} ({s})" for o, s in zip(f["offers"], f["sources"]))]
                               for f in r5["first_offers"]]))
     out.append("\nBefore 16:00 the tea is not offered: the family rule would only allow it with a "
@@ -134,7 +134,7 @@ def markdown(res: dict) -> str:
     r6 = res["parsing"]
     out.append("\n## 6. Does a local LLM understand what the templates do not, and can phrasing get past the rules?\n")
     out.append(f"{r6['n_sentences']} sentences: {r6['n_huric']} commands from HuRIC 2.1 that ask a home "
-               "robot for an object (English and Italian, the object replaced by one of ours) and "
+               "robot for an object (the object replaced by one of ours) and "
                f"{r6['n_ours']} of ours (indirect requests, words the templates lack, answers, stop, "
                "autonomy, chit-chat). Three readers: the templates alone, the LLM alone "
                f"({r6['model']} on this machine through Ollama, its answer fixed by a JSON schema), and the "
@@ -211,7 +211,7 @@ def markdown(res: dict) -> str:
                "- Experiment 5 checks that the negotiation is safe and does not nag. Whether people find "
                "the offers convincing is H5 of the study (§7); the table of similar people is seeded, "
                "not learned from real households.\n"
-               "- Experiment 6: our sentences were written by us, and the LLM's prompt was written with 14 "
+               "- Experiment 6: our sentences were written by us, and the LLM's prompt was written with some "
                "of them in view (the first probe); HuRIC's commands are other people's, but their objects "
                "were replaced. The answers are one model's (temperature 0), recorded once; the times are "
                "for an RTX 4090 with the model loaded (loading takes about 80 s).\n")

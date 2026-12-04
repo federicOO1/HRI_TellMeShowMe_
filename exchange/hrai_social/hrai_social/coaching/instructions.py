@@ -1,12 +1,12 @@
-"""One coaching instruction, as a person says it while teaching (English and Italian).
+"""One coaching instruction, as a person says it while teaching.
 
-    "Put the mug on the tray" / "Metti la tazza sul vassoio"    -> PUT
-    "Now the teapot" / "Ora la teiera"                          -> AGAIN (same as before)
-    "Bring the tray to Nonna" / "Porta il vassoio alla nonna"   -> BRING
-    "Pick up the bowl" / "Prendi la ciotola"                    -> PICK
-    "Go to the counter" / "Vai al bancone"                      -> GO
-    "That's it" / "Fatto"                                       -> FINISH
-    "Forget it" / "Lascia stare"                                -> ABORT
+    "Put the mug on the tray"    -> PUT
+    "Now the teapot"             -> AGAIN (same as before)
+    "Bring the tray to Nonna"    -> BRING
+    "Pick up the bowl"           -> PICK
+    "Go to the counter"          -> GO
+    "That's it"                  -> FINISH
+    "Forget it"                  -> ABORT
 """
 from __future__ import annotations
 
@@ -39,26 +39,25 @@ class Instruction:
 
 
 PLACE_WORDS = {
-    "kitchen_table": ("table", "tavolo"),
-    "kitchen_counter": ("counter", "bancone"),
-    "armchair": ("armchair", "poltrona"),
+    "kitchen_table": ("table",),
+    "kitchen_counter": ("counter",),
+    "armchair": ("armchair",),
     "dock": ("dock", "base"),
 }
 
-_FINISH = (r"\b(that'?s it|that'?s all|done|finished|i'?m done|fatto|finito|ecco fatto|"
-           r"basta così|basta cosi|ho finito)\b")
-_ABORT = r"\b(forget it|never mind|cancel|lascia stare|annulla|lascia perdere)\b"
-_PUT = r"\b(put|place|set|metti|mettila|mettilo|appoggia|posa)\b"
-_ON = r"\b(on|onto|in|into|on top of|sul|sulla|sullo|sui|nel|nella|sopra|dentro)\b"
-_BRING = r"\b(bring|take|carry|porta|portalo|portala|portagli|portale)\b"
-_TO = r"\b(?:to|alla|al|a|da|per)\s+(?:la |il )?(\w+)"
-_PICK = r"\b(pick up|pick|grab|take|prendi|afferra|solleva)\b"
-_GO = r"\b(go to|go|vai|spostati)\b"
-_AGAIN = r"^\s*(now|then|and|also|next|ora|poi|e|anche|adesso|dopo)\b"
+_FINISH = r"\b(that'?s it|that'?s all|done|finished|i'?m done)\b"
+_ABORT = r"\b(forget it|never mind|cancel)\b"
+_PUT = r"\b(put|place|set)\b"
+_ON = r"\b(on|onto|in|into|on top of)\b"
+_BRING = r"\b(bring|take|carry)\b"
+_TO = r"\bto\s+(\w+)"
+_PICK = r"\b(pick up|pick|grab|take)\b"
+_GO = r"\b(go to|go)\b"
+_AGAIN = r"^\s*(now|then|and|also|next)\b"
 
 
 def _place(text: str) -> str | None:
-    words = set(re.findall(r"[a-zàèéìòù]+", text.lower()))
+    words = set(re.findall(r"[a-z]+", text.lower()))
     return next((p for p, ws in PLACE_WORDS.items() if words & set(ws)), None)
 
 

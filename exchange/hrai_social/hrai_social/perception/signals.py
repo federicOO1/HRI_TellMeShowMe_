@@ -4,7 +4,6 @@ Used while the robot waits for consent on a preview and while it executes:
 - STOP interrupts the execution and counts as an interruption in the trust update;
 - REJECT with a grasp constraint ("no, by the handle") triggers a re-plan;
 - facts ("it's hot") update the world model, the robot could not perceive them.
-Keywords cover English and Italian.
 """
 from __future__ import annotations
 
@@ -29,18 +28,18 @@ class Signal:
     facts: frozenset[str] = field(default_factory=frozenset)
 
 
-_STOP = r"\b(stop|wait|halt|fermo|ferma|fermati|aspetta|basta)\b"
-_REJECT = r"\b(no|not|don't|dont|non|sbagliato|wrong)\b"
-_APPROVE = r"\b(yes|ok|okay|sure|go ahead|fine|s[iì]|va bene|vai|procedi|perfetto)\b"
+_STOP = r"\b(stop|wait|halt)\b"
+_REJECT = r"\b(no|not|don't|dont|wrong)\b"
+_APPROVE = r"\b(yes|ok|okay|sure|go ahead|fine)\b"
 _GRASP = {
-    GraspType.HANDLE: r"\b(handle|manico)\b",
-    GraspType.TOP: r"\b(from above|from the top|dall'alto|da sopra)\b",
-    GraspType.SIDE: r"\b(side|lato|fianco)\b",
+    GraspType.HANDLE: r"\bhandle\b",
+    GraspType.TOP: r"\b(from above|from the top)\b",
+    GraspType.SIDE: r"\bside\b",
 }
 _FACTS = {
-    "hot": r"\b(hot|calda|caldo|bollente|scotta)\b",
-    "fragile": r"\b(fragile|delicate|delicata|delicato)\b",
-    "sharp": r"\b(sharp|tagliente|taglia)\b",
+    "hot": r"\bhot\b",
+    "fragile": r"\b(fragile|delicate)\b",
+    "sharp": r"\bsharp\b",
 }
 
 

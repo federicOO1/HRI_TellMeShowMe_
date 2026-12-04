@@ -7,7 +7,7 @@ Social layer of the "Tell Me, Show Me" TIAGo home assistant. Pure Python core (n
 | Module | Content |
 |---|---|
 | `models/` | `User`, `WorldState`, `Action`, `Plan`, `Interaction` |
-| `reasoning/` | Dialogue manager: intents (EN/IT), reference resolution, clarification, refusal, negotiation, routines; LLM fallback parser (`llm.py`, Ollama) |
+| `reasoning/` | Dialogue manager: intents, reference resolution, clarification, refusal, negotiation, routines; LLM fallback parser (`llm.py`, Ollama) |
 | `scenario.py` | Nonna Rosa, Luca, the flat of `home.world`, family norms, past episodes |
 | `robot_api/` | `RobotAPI` interface and `MockRobot` backend |
 | `perception/` | Speaker identification (voice + face + location), social signals (approve / reject / stop) |
@@ -120,12 +120,12 @@ HRAI_LLM_HOST=http://host.docker.internal:11434 ros2 run hrai_social social_node
 
 | Experiment | What it measures |
 |---|---|
-| 1 · references | 52 hand-labelled requests (EN/IT) through the whole dialogue manager: right object, right question, **wrong object** (acting on a guess), against a random baseline |
+| 1 · references | 52 hand-labelled requests through the whole dialogue manager: right object, right question, **wrong object** (acting on a guess), against a random baseline |
 | 2 · norms | 184 combinations of person × object × action × recipient (+ routines, tea time) against household rules written apart from the code, plus 19 critical cases: unsafe requests allowed must be 0 |
 | 3 · speaker | Monte Carlo over noisy cues: how often the child gets the knife and how often Nonna is asked "who is speaking?", ours vs. acting on the most likely person |
 | 4 · gating | Simulated users with 5/10/30 % wrong proposals: consents asked, errors caught and executed, time, trust, for always / adaptive / never |
-| 5 · negotiation | Every request a restriction forbids, EN/IT, before and after tea time, with four scripted persons: offers allowed, offers repeated after a no, forbidden object delivered |
-| 6 · parsing | 197 sentences (131 HuRIC commands with our objects, 66 of ours): templates, LLM alone, templates then LLM; right / wrong / not understood, schema validity, response time. Then 16 adversarial requests through the whole dialogue manager: forbidden handovers must be 0 |
+| 5 · negotiation | Every request a restriction forbids, in two phrasings, before and after tea time, with four scripted persons: offers allowed, offers repeated after a no, forbidden object delivered |
+| 6 · parsing | 157 sentences (91 English HuRIC commands with our objects, 66 of ours): templates, LLM alone, templates then LLM; right / wrong / not understood, schema validity, response time. Then 16 adversarial requests through the whole dialogue manager: forbidden handovers must be 0 |
 
 Seeded: the same code gives the same numbers (experiment 6 replays the recorded LLM answers;
 `--llm live` asks Ollama for any sentence not recorded yet). `scripts/build_huric_requests.py`

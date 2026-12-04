@@ -30,7 +30,7 @@ def tea_procedure() -> Procedure:
             Step(ActionType.PICK, obj="tray"),
             Step(ActionType.HANDOVER, obj="tray", recipient="nonna"),
         ],
-        aliases=["the usual tea", "tea", "il solito tè", "tè"],
+        aliases=["the usual tea", "tea"],
     )
 
 
@@ -157,7 +157,7 @@ def test_procedure_roundtrip_and_recall(memory):
     assert back.steps == tea_procedure().steps
     assert back.author == "luca" and back.owner == "nonna"
     assert memory.procedures.match("Can I have the usual tea?").name == TEA_PROCEDURE
-    assert memory.procedures.match("Vorrei il solito tè").name == TEA_PROCEDURE
+    assert memory.procedures.match("I'd like the usual tea").name == TEA_PROCEDURE
     assert memory.procedures.match("Bring me the bowl") is None
 
 

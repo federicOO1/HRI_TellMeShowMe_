@@ -147,7 +147,7 @@ def test_no_fun_fact_for_an_adult(dm):
 
 
 def test_difficult_two_offers_then_holding_firm(dm, robot, memory):
-    dm.hear("Portami i biscotti", "nonna")
+    dm.hear("Could you bring me the cookies?", "nonna")
     reply = dm.hear("No", "nonna")
     assert reply.said == ["Then shall I make you a cup of tea without sugar instead? "
                           "5 in 10 people who avoid sugar choose that."]
@@ -179,7 +179,7 @@ def test_insisting_at_the_first_offer(dm):
 
 def test_naming_an_offer_accepts_it(dm, robot):
     dm.hear("Bring me the cookies", "nonna")
-    reply = dm.hear("Le mandorle, per favore", "nonna")
+    reply = dm.hear("The almonds, please", "nonna")
     assert "negotiation: accepted bowl" in reply.events
 
 
