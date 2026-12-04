@@ -487,7 +487,7 @@ Setup:
 - Faster simulation on WSL: put only the Gazebo window and RViz on the GPU, keeping gzserver (and the laser) in software rendering (see "Windows with WSL2"). Untested.
 - Nav2's `robot_radius` is 0.22 m, TIAGo's base is 0.27 m: consider a footprint or a larger radius if the robot brushes the door or the furniture.
 - The world name `home` clashes with PAL's `home.world` (see How to run); renaming ours would remove the trap.
-- Decide whether an LLM is added on top of the templates (optional) and say so in the proposal.
+- Decided on 4 December: the LLM only parses what the templates miss. The extension plan of 4 December, in order (negotiation, LLM parser, microphone, corridor courtesy, synthetic results, gaze and trust plots), is in PROJECT_PROPOSAL.md §9 and LITERATURE_AND_IDEAS.md Part 2.
 - Piper TTS for the robot's voice.
 - Take the exact references of the seminar papers for the Related work.
 - Start drafting the Introduction and Related work.
