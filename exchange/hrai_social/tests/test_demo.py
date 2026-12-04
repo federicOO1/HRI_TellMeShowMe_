@@ -14,3 +14,5 @@ def test_demo_runs_and_tells_the_story():
     assert "I've learned Nonna's tea" in text
     assert "16:00" in text
     assert "you may not change Nonna Rosa's routines" in text
+    assert "Shall I bring Nonna the almonds instead?" in text
+    assert "negotiation: nothing left to offer" in text

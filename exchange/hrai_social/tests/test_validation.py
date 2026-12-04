@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from hrai_social.validation import gating, norms, references, speaker
+from hrai_social.validation import gating, negotiation, norms, references, speaker
 from hrai_social.validation.__main__ import main
 
 
@@ -52,9 +52,20 @@ def test_gating_table_and_obvious_orderings():
             assert row["consents_per_100"] == 0.0
 
 
+def test_negotiation_offers_only_allowed_things_and_never_nags():
+    r = negotiation.run()
+    assert r["refusals_with_offer"] == r["refusals"] > 0
+    assert r["offers_allowed"] == r["offers"] > 0
+    assert r["max_offers"] <= 2
+    assert r["repeated_after_no"] == 0 and r["forbidden_delivered"] == 0
+    assert r["accepted_delivered"] == r["accepted"] > r["refusals"]     # the tea too
+    assert r["held_firm"] == r["insisted"] > 0
+
+
 def test_main_writes_markdown_and_json(tmp_path, capsys):
     main(["--out", str(tmp_path), "--quick"])
     md = (tmp_path / "validation_results.md").read_text()
     data = json.loads((tmp_path / "validation_results.json").read_text())
     assert "## 1. Which object" in md and "## 4. What do previews cost" in md
+    assert "## 5. When a restriction forbids a request" in md
     assert data["norms"]["unsafe_allowed"] == 0

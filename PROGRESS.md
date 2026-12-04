@@ -4,12 +4,16 @@ What has been built so far, how to run it, and what is left. The full plan is in
 
 > **Commit rules (also for AI assistants):** NEVER commit or push with Claude (or any AI assistant) as author or co-author: no `Co-Authored-By` lines, no "Generated with" trailers. Commit messages are a single line, written like a person would write them.
 
-## Where we left off (3 December 2026, evening)
+## Where we left off (4 December 2026)
+
+**4 December:** the proposal was updated after rereading the guidelines and the course slides (`PROJECT_PROPOSAL.md` §9, "Extension plan"). Priority 1 is done on the mock robot: **interaction 5b, the negotiation** of slide 6's good example, with "refuse before asking which one?" and validation experiment 5. Next: check 5b in Gazebo through the tablet, then priority 2, the LLM parser (its backend is still to be chosen).
+
+**Recap up to 3 December (evening)**
 
 Work is on the branch **`sim-world-remote`** (pushed). It has everything, including `main`'s tablet and validation (merged on 3 December). `main` does not have the simulation work yet.
 
 **Short recap**
-- **Social layer, steps 0–10: done.** 283 tests pass. It runs on the mock robot on any laptop: the demo, the tablet, and the functional validation, which produces the report's tables (§6.3).
+- **Social layer, steps 0–10: done.** 283 tests passed on 3 December; 310 with the negotiation (4 December). It runs on the mock robot on any laptop: the demo, the tablet, and the functional validation, which produces the report's tables (§6.3).
 - **Simulation: done.**
   - TIAGo in the furnished `home.world`.
   - Navigation: Nav2 on a map generated from the world, with calibrated odometry. The robot stops 4–9 cm from the goals.
@@ -80,6 +84,10 @@ When each part was done, from the commits (the work in a commit was done in the 
   - the head tilted into the arm after a place, so the robot now looks at the object before planning and keeps its head there (`d984284`);
   - with that fix, the tea lesson and its recall worked from start to end in Gazebo;
   - this log brought up to date.
+
+**4 December 2026**
+- Proposal and literature list updated with the course slides and the extension plan (`5caf446`).
+- Interaction 5b, the negotiation, on the mock robot: alternatives knowledge, dialogue, demo scene `5b`, video script, validation experiment 5; "refuse before asking which one?".
 
 ## How to run
 
@@ -205,6 +213,7 @@ Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 core
 | 11 | ROS backend (`RosRobot`: Nav2, MoveIt pick, place, handover, head, RViz preview) and the social node, driven by the tablet | Done; interactions 1–5 checked in Gazebo through the tablet (see "Runtime check through the tablet") | `hrai_social/ros/`, `exchange/simulation/simulation/` |
 | — | Map of `home.world`, `nav.launch.py` per world, base odometry calibration, Nav2 round trip | Done (see below) | `exchange/simulation/` |
 | — | Grasping: grasp poses, MoveIt client, object attachment, pick check from the table and counter | Done; checked in Gazebo (see below) | `exchange/simulation/simulation/`, `tools/pick_check.py` |
+| 12 | Negotiation (interaction 5b): allowed substitutes ranked by the person's history and by similar people, a fact for children, at most two offers, holds firm once, remembers declines; forbidden candidates dropped before "which one?"; validation experiment 5 | Done on the mock; to check in Gazebo | `hrai_social/knowledge/alternatives.py`, `hrai_social/reasoning/negotiation.py`, `hrai_social/validation/negotiation.py` |
 | — | Video, report | To do | |
 
 ## What each part does
@@ -472,6 +481,12 @@ Setup:
 | 3 Dec | Once at the carry spot, a carried object is raised for driving until its lowest point is at 1.11 m (`targets.CARRY_CLEAR`): the torso first, then the arm, as far as it goes | Turning in place at the counter, the robot sweeps the carried object over the counter's front, where the tray stands. Carried at 0.95 m (the carry spot that leaves the wrist room), the mug pushed the tray 14 cm along the counter, and the teapot 3 cm. Carry spots at 1.12–1.15 m did not work: the teapot held by its handle found no pose (84 tried), and tried first with wrist room only, they never got a path. Raised by the torso after the carry: the blue mug (side and handle), the teapot, the bowl and the red mug all at 1.11 m, upright, and each put down again from there. The tray could not be raised; it only leaves the counter |
 | 3 Dec | The preview in RViz is a loop of robot states (`/hri/preview_state`, MoveIt's RobotState display). RViz's camera follows the robot; the fixed frame stays `map` | MoveIt's Trajectory display places the robot's root in the map once, when RViz starts (TIAGo's MoveIt model has no virtual joint): the planned motion was drawn on the dock while the robot was at the table. With `base_footprint` as the fixed frame, RViz dropped the map, which is stamped once, at the start |
 | 3 Dec | The robot looks at the object (or at the person, for a handover) before an arm motion is planned, and waits until the head is there. The plan keeps those head angles, and the head goes back to them before the motion runs. `/reset` and the node's start turn the head straight ahead before folding the arm | The head is in MoveIt's planning scene. A place was planned first and the head turned to the mug afterwards: once the mug was down on the tray's corner, `arm_5_link` touched `head_2_link`, MoveIt planned nothing from that state, and the open gripper stayed at the mug. Between the preview and the motion, the head also turns to whoever says "yes" |
+| 4 Dec | A refusal caused by a person's restriction becomes a negotiation: at most two allowed substitutes, each with its evidence, then the robot holds firm once | Slide 6's good example: negotiate an alternative using "similar dishes chosen by similar families", one easy and one difficult interaction. Two offers and a single firm answer avoid nagging; a refused offer is never repeated in the same conversation |
+| 4 Dec | An offer must be ALLOWED by the rule layer; a CONFIRM is not enough | Before 16:00 the tea needs a confirmation (family rule). Offering something the robot would then question is confusing, so the tea is offered only from 16:00 |
+| 4 Dec | The evidence of an offer is the history of the person it is for, not of the person with the restriction | When Nonna asks for the cookies for Luca (refused, because she is involved), the robot must not tell Luca that he had the almonds on the day Nonna had them |
+| 4 Dec | The easy version is with the kid (Luca, bringing Nonna the cookies), who also hears a short fact about the food; the difficult one is Nonna herself | The guidelines' example negotiates with a kid and suggests "funny content about food". Nonna insisting shows the robot holding firm without nagging |
+| 4 Dec | "Which one?" never offers an object the rules forbid for the person; if none is left, the robot refuses instead of asking | Jackson & Williams 2019: a clarification question about a forbidden request weakens the norm. It cannot happen with today's objects, but a second knife would trigger it |
+| 4 Dec | The bowl holds almonds (a `snack`, like the cookies); Nonna has had them twice in the seeded history | A substitute must be in the flat and graspable in Gazebo: the bowl already is (interaction 3) |
 
 ## Open points
 
@@ -487,6 +502,7 @@ Setup:
 - Faster simulation on WSL: put only the Gazebo window and RViz on the GPU, keeping gzserver (and the laser) in software rendering (see "Windows with WSL2"). Untested.
 - Nav2's `robot_radius` is 0.22 m, TIAGo's base is 0.27 m: consider a footprint or a larger radius if the robot brushes the door or the furniture.
 - The world name `home` clashes with PAL's `home.world` (see How to run); renaming ours would remove the trap.
+- Check interaction 5b in Gazebo through the tablet (the bowl to Nonna at the armchair).
 - Decided on 4 December: the LLM only parses what the templates miss. The extension plan of 4 December, in order (negotiation, LLM parser, microphone, corridor courtesy, synthetic results, gaze and trust plots), is in PROJECT_PROPOSAL.md §9 and LITERATURE_AND_IDEAS.md Part 2.
 - Piper TTS for the robot's voice.
 - Take the exact references of the seminar papers for the Related work.

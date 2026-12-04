@@ -43,4 +43,18 @@ Give me the knife
 Bring me the bowl
 /unsure
 It's me, Nonna
+# Interazione 5b, facile: Luca vuole portare i biscotti alla nonna, diabetica.
+# Il robot propone le mandorle (la nonna le ha già avute) con una curiosità per il bambino.
+/reset
+/time 16:30
+@luca Bring the cookies to Nonna
+@luca Yes
+# Interazione 5b, difficile: la nonna rifiuta due proposte e insiste; il robot resta fermo,
+# con gentilezza, una volta sola, e non ripete le proposte rifiutate.
+/reset
+/time 16:30
+/as nonna
+Portami i biscotti
+No
+No, I want the cookies
 /memory nonna

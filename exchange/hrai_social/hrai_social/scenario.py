@@ -14,6 +14,7 @@ import math
 from datetime import datetime, time
 
 from hrai_social.knowledge import DEFAULT_NORMS, Norm, RoutineTimeNorm
+from hrai_social.knowledge.alternatives import Alternatives, SimilarPeople
 from hrai_social.models import (
     Action,
     ActionType,
@@ -87,7 +88,9 @@ def build_world() -> WorldState:
             # Filled teapot: the robot infers "hot" from the state (knowledge.objects).
             WorldObject("teapot", "teapot", "kitchen_table", state={"filled"},
                         grasps=(GraspType.HANDLE, GraspType.TOP)),
-            WorldObject("bowl", "bowl", "kitchen_table", grasps=(GraspType.SIDE, GraspType.TOP)),
+            # A bowl of almonds: the snack Nonna may have (interaction 5b).
+            WorldObject("bowl", "bowl", "kitchen_table", properties={"snack"},
+                        grasps=(GraspType.SIDE, GraspType.TOP)),
             WorldObject("knife", "knife", "kitchen_table", properties={"sharp"},
                         grasps=(GraspType.TOP,)),
             # Kitchen counter.
@@ -95,7 +98,7 @@ def build_world() -> WorldState:
                         is_container=True),
             WorldObject("pill_box", "medicine", "kitchen_counter", owner=NONNA,
                         properties={"medicine"}, grasps=(GraspType.TOP, GraspType.SIDE)),
-            WorldObject("cookie_jar", "jar", "kitchen_counter", properties={"sugary"},
+            WorldObject("cookie_jar", "jar", "kitchen_counter", properties={"sugary", "snack"},
                         grasps=(GraspType.SIDE, GraspType.TOP)),
         )
     }
@@ -103,11 +106,31 @@ def build_world() -> WorldState:
     return WorldState(places=places, objects=objects, people=people, robot_place="dock")
 
 
+def build_alternatives() -> Alternatives:
+    """What the robot may offer instead of a refused object (interaction 5b).
+
+    The "similar people" table stands for the database of the guidelines' example ("similar
+    dishes chosen by similar families"). It is seeded, not learned from real households:
+    a stated simplification. The facts are for children ("funny content about food").
+    """
+    return Alternatives(
+        phrases={"bowl": "the almonds", "cookie_jar": "the cookies",
+                 TEA_PROCEDURE: "a cup of tea without sugar"},
+        procedure_needs={TEA_PROCEDURE: "snack"},
+        facts={"bowl": "almonds are not really nuts, they are the seeds of a fruit, "
+                       "a cousin of the peach.",
+               TEA_PROCEDURE: "all tea comes from the leaves of one plant, a kind of camellia."},
+        similar=(SimilarPeople("sugary", "people who avoid sugar",
+                               {"bowl": 0.6, TEA_PROCEDURE: 0.5}),),
+    )
+
+
 def build_history() -> list[Interaction]:
     """Past episodes the robot remembers when the demo starts (the family's history).
 
-    Nonna usually gets her blue mug, Luca usually gets the bowl; one request of Luca's was
-    refused. These are what "as usual" and the robot's familiarity are based on.
+    Nonna usually gets her blue mug, and has had the almonds twice; Luca usually gets the
+    bowl; one request of Luca's was refused. These are what "as usual", the robot's
+    familiarity and the evidence of its offers (interaction 5b) are based on.
     """
     def ep(day: int, hour: int, who: str, text: str, action: Action, outcome: Outcome,
            feedback: str | None = None) -> Interaction:
@@ -115,10 +138,14 @@ def build_history() -> list[Interaction]:
 
     give = ActionType.HANDOVER
     return [
+        ep(22, 17, NONNA, "Bring me the almonds", Action(give, NONNA, obj="bowl", recipient=NONNA),
+           Outcome.SUCCESS),
         ep(23, 16, NONNA, "Bring me my mug", Action(give, NONNA, obj="blue_mug", recipient=NONNA),
            Outcome.SUCCESS),
         ep(24, 16, NONNA, "My mug, please", Action(give, NONNA, obj="blue_mug", recipient=NONNA),
            Outcome.SUCCESS, "thank you"),
+        ep(24, 17, NONNA, "Portami le mandorle", Action(give, NONNA, obj="bowl", recipient=NONNA),
+           Outcome.SUCCESS, "grazie"),
         ep(25, 17, NONNA, "Bring me my mug", Action(give, NONNA, obj="blue_mug", recipient=NONNA),
            Outcome.SUCCESS),
         ep(24, 13, LUCA, "Give me the bowl", Action(give, LUCA, obj="bowl", recipient=LUCA),

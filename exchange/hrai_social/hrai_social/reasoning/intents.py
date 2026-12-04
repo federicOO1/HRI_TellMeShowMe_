@@ -47,7 +47,7 @@ class Intent:
 CATEGORY_WORDS = {
     "mug": ("mug", "cup", "tazza", "tazzina"),
     "teapot": ("teapot", "teiera"),
-    "bowl": ("bowl", "ciotola", "scodella"),
+    "bowl": ("bowl", "ciotola", "scodella", "almonds", "almond", "mandorle", "mandorla"),
     "knife": ("knife", "coltello"),
     "tray": ("tray", "vassoio"),
     "medicine": ("pills", "pill", "medicine", "medicines", "medicina", "medicine", "pastiglie"),

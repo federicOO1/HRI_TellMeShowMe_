@@ -1,7 +1,7 @@
 """Scripted run of the interactions on the mock robot, with the robot's inner state.
 
     python -m hrai_social.demo                # all scenes
-    python -m hrai_social.demo 1 4            # some scenes: 1, 2b, 3, 4, 5, trust, memory
+    python -m hrai_social.demo 1 4            # some scenes: 1, 2b, 3, 4, 5, 5b, trust, memory
 
 Every line a person says goes through the whole social layer: speaker identification,
 the dialogue manager, reference resolution, the rule layer, the gating, the preview and
@@ -20,7 +20,8 @@ from hrai_social.perception import Evidence, SpeakerEstimate, SpeakerIdentifier,
 from hrai_social.preview import GateMode, decide
 from hrai_social.reasoning import DialogueManager
 from hrai_social.robot_api import MockRobot
-from hrai_social.scenario import LUCA, NONNA, build_history, build_norms, build_users, build_world
+from hrai_social.scenario import (LUCA, NONNA, build_alternatives, build_history, build_norms,
+                                  build_users, build_world)
 
 BAR = "━" * 76
 
@@ -36,7 +37,8 @@ class Demo:
 
     def new_world(self) -> None:
         self.robot = MockRobot(build_world(), seed=0)
-        self.dialogue = DialogueManager(self.robot, self.memory, self.rules)
+        self.dialogue = DialogueManager(self.robot, self.memory, self.rules,
+                                        alternatives=build_alternatives())
         self.ids = SpeakerIdentifier(self.memory.profiles.users)
 
     # --- printing -----------------------------------------------------------------------
@@ -121,13 +123,27 @@ class Demo:
         self.note(f"speaker identified: {est.user_id}, confidence {est.confidence:.2f}")
         self.hear(est.user_id, "Give me the knife")
         self.hear(LUCA, "Yes")
-        self.hear(LUCA, "Bring the cookies to Nonna")
         self.note("Nonna and Luca side by side at the armchair, the voice is unclear")
         self.robot.world.people[LUCA] = "armchair"
         est = self.heard_from({LUCA: 0.5, NONNA: 0.5}, "armchair")
         self.hear(est, "Give me the knife")
         self.hear(est, "Bring me the bowl")
         self.hear(est, "It's me, Nonna")
+
+    def scene_5b(self) -> None:
+        self.title("Interaction 5b, easy · Luca wants to bring Nonna the cookies: an alternative")
+        self.new_world()
+        self.robot.world.clock = time(16, 30)
+        self.hear(LUCA, "Bring the cookies to Nonna")
+        self.hear(LUCA, "Yes")
+        self.title("Interaction 5b, difficult · Nonna wants the cookies herself and insists")
+        self.new_world()
+        self.robot.world.clock = time(16, 30)
+        self.hear(NONNA, "Portami i biscotti")
+        self.hear(NONNA, "No")
+        self.hear(NONNA, "No, I want the cookies")
+        self.note("later she asks again: the robot does not repeat the offers she turned down")
+        self.hear(NONNA, "Bring me the cookies")
 
     def scene_trust(self) -> None:
         self.title("How trust changes the gate · same two requests at every trust level")
@@ -160,7 +176,7 @@ class Demo:
         self.out(f"  her usual mug, from history: {usual}")
 
     SCENES = {"1": "scene_1", "2b": "scene_2b", "3": "scene_3", "4": "scene_4", "5": "scene_5",
-              "trust": "scene_trust", "memory": "scene_memory"}
+              "5b": "scene_5b", "trust": "scene_trust", "memory": "scene_memory"}
 
     def run(self, names: list[str] | None = None) -> None:
         for name in names or list(self.SCENES):

@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from hrai_social.robot_api import MockRobot
-from hrai_social.scenario import build_world
+from hrai_social.scenario import build_history, build_world
 from hrai_social.tablet import Style, TabletSession, Voice, inner_view, tablet_view
 from hrai_social.tablet.__main__ import Console, follow_inner, main, unsaid
 
@@ -124,7 +124,7 @@ def test_db_persists_between_sessions(tmp_path):
     a.memory.close()
     b = TabletSession(db=db)
     assert b.memory.profiles.get("nonna").trust == pytest.approx(0.6)
-    assert b.memory.episodes.count() == 6          # history seeded only once
+    assert b.memory.episodes.count() == len(build_history())   # history seeded only once
 
 
 # --- views ----------------------------------------------------------------------------------
@@ -186,6 +186,8 @@ def test_script_replay_writes_log_and_snapshot(tmp_path, capsys):
     said = " ".join(" ".join(t["said"]) for t in turns)
     assert "Thank you, I didn't know the blue mug was hot." in said
     assert "you are a child" in said and "Thank you, Nonna Rosa." in said
+    assert "Shall I bring Nonna the almonds instead?" in said and "Fun fact" in said     # 5b, easy
+    assert "I really can't bring you the cookies" in said                              # 5b, difficult
     snap = json.loads((tmp_path / "memory_snapshot.json").read_text())
     assert snap["nonna"]["preferences"]["grasp.mug"] == "handle"
     assert "nonna_tea" in snap["nonna"]["procedures_owned"]

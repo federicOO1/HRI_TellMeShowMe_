@@ -33,7 +33,8 @@ from hrai_social.memory import Memory
 from hrai_social.perception import Evidence, SpeakerEstimate, SpeakerIdentifier
 from hrai_social.reasoning import DialogueManager, State
 from hrai_social.robot_api import MockRobot, RobotAPI
-from hrai_social.scenario import LUCA, NONNA, build_history, build_norms, build_users, build_world
+from hrai_social.scenario import (LUCA, NONNA, build_alternatives, build_history, build_norms,
+                                  build_users, build_world)
 
 
 @dataclass
@@ -112,7 +113,8 @@ class TabletSession:
         return ok
 
     def _new_dialogue(self) -> None:
-        self.dialogue = DialogueManager(self.robot, self.memory, self.rules)
+        self.dialogue = DialogueManager(self.robot, self.memory, self.rules,
+                                        alternatives=build_alternatives())
         self.ids = SpeakerIdentifier(self.memory.profiles.users)
 
     @property

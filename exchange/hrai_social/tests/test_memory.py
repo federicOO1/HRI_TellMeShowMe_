@@ -145,7 +145,7 @@ def test_usual_object_needs_a_clear_habit(memory, world):
 def test_counts(memory):
     for ep in build_history():
         memory.episodes.add(ep)
-    assert memory.episodes.count() == 6
+    assert memory.episodes.count() == len(build_history())
     assert memory.episodes.count("luca", Outcome.REFUSED) == 1
 
 
