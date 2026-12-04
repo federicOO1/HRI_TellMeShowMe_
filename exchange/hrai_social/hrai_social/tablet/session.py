@@ -32,6 +32,7 @@ from hrai_social.knowledge import RuleLayer
 from hrai_social.memory import Memory
 from hrai_social.perception import Evidence, SpeakerEstimate, SpeakerIdentifier
 from hrai_social.reasoning import DialogueManager, State
+from hrai_social.reasoning.llm import LLMParser
 from hrai_social.robot_api import MockRobot, RobotAPI
 from hrai_social.scenario import (LUCA, NONNA, build_alternatives, build_history, build_norms,
                                   build_users, build_world)
@@ -81,8 +82,10 @@ class TabletSession:
 
     live = False   # whether the robot speaks while a line is handled (see ros/tablet.py)
 
-    def __init__(self, robot: str | RobotAPI = "mock", db: str | Path = ":memory:", history: bool = True):
+    def __init__(self, robot: str | RobotAPI = "mock", db: str | Path = ":memory:", history: bool = True,
+                 llm: LLMParser | None = None):
         self.robot_kind = robot if isinstance(robot, str) else type(robot).__name__
+        self.llm = llm   # None: templates only (reasoning/llm.py)
         self._backend = None if isinstance(robot, str) else robot
         fresh = str(db) == ":memory:" or not Path(db).expanduser().exists()
         self.memory = Memory.open(db, seed_users=build_users().values())
@@ -114,7 +117,7 @@ class TabletSession:
 
     def _new_dialogue(self) -> None:
         self.dialogue = DialogueManager(self.robot, self.memory, self.rules,
-                                        alternatives=build_alternatives())
+                                        alternatives=build_alternatives(), llm=self.llm)
         self.ids = SpeakerIdentifier(self.memory.profiles.users)
 
     @property

@@ -13,7 +13,9 @@ hrai_social/ros/tablet.py. RosRobot publishes the preview for RViz and each sent
 it (see hrai_social/ros/robot.py).
 
 Parameters: memory_db (SQLite file, kept between runs; empty: a fresh memory with the family's seeded
-history at each start), reset (put the objects back at start, default true).
+history at each start), reset (put the objects back at start, default true), llm (off, replay or live:
+the LLM fallback parser of reasoning/llm.py; default $HRAI_LLM, else off; Ollama is reached at
+127.0.0.1:11434, the container shares the host's network).
 
 Lines are queued and handled one at a time, in the main loop: while the robot moves, the next ones wait
 (a "stop" during a motion is handled when the motion ends).
@@ -21,12 +23,14 @@ Lines are queued and handled one at a time, in the main loop: while the robot mo
 from __future__ import annotations
 
 import json
+import os
 from collections import deque
 
 import rclpy
 from nav2_simple_commander.robot_navigator import BasicNavigator
 from std_msgs.msg import String
 
+from hrai_social.reasoning import llm as llm_parser
 from hrai_social.ros.robot import RosRobot
 from hrai_social.ros.tablet import REPLY, STATE, UTTERANCE, heard, read_request, reply, state_qos
 from hrai_social.scenario import build_world
@@ -38,8 +42,10 @@ class SocialNode:
         self.node = BasicNavigator("hrai_social")
         self.node.declare_parameter("memory_db", "")
         self.node.declare_parameter("reset", True)
+        self.node.declare_parameter("llm", os.environ.get("HRAI_LLM", "off"))
         self.robot = RosRobot(build_world(), self.node)
-        self.session = TabletSession(robot=self.robot, db=self.node.get_parameter("memory_db").value or ":memory:")
+        self.session = TabletSession(robot=self.robot, db=self.node.get_parameter("memory_db").value or ":memory:",
+                                     llm=llm_parser.make(self.node.get_parameter("llm").value))
         self.session.on_heard = self._heard
         self.inbox: deque[str] = deque()
         self._current: int | None = None

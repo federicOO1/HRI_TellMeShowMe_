@@ -7,7 +7,9 @@
     python -m hrai_social.tablet --robot ros           # the simulated TIAGo (needs the social node)
 
 Options: --voice auto|say|piper|espeak|off, --db FILE (keep the memory between sessions),
---log DIR (default runs/latest), --pace SECONDS (pause between script lines), --no-color.
+--log DIR (default runs/latest), --pace SECONDS (pause between script lines), --no-color,
+--llm off|replay|live (what the templates do not understand goes to a local LLM through Ollama:
+replay = recorded answers only, live = ask Ollama; default: $HRAI_LLM, else off).
 Type /help inside for the commands.
 
 With --robot ros the session runs in the social node (`ros2 run hrai_social social_node`, in the
@@ -22,6 +24,7 @@ import sys
 import time as wall
 from pathlib import Path
 
+from hrai_social.reasoning import llm as llm_parser
 from hrai_social.tablet.session import TabletSession, TurnRecord
 from hrai_social.tablet.views import Style, inner_view, said_rows, tablet_view
 from hrai_social.tablet.voice import Voice
@@ -155,6 +158,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--script", help="file with one line per turn ('#' = comment)")
     p.add_argument("--pace", type=float, default=0.0, help="seconds between script lines")
     p.add_argument("--no-color", action="store_true")
+    p.add_argument("--llm", choices=llm_parser.MODES, default=None,
+                   help="LLM fallback parser (Ollama): off, replay (recorded answers) or live")
     a = p.parse_args(argv)
     color = not a.no_color and sys.stdout.isatty()
 
@@ -169,15 +174,18 @@ def main(argv: list[str] | None = None) -> None:
         from hrai_social.ros.tablet import RemoteSession  # needs ROS 2: run it in the simulation's container
         if a.db != ":memory:":
             print("--db is ignored with --robot ros: the memory is the social node's (parameter memory_db)")
+        if a.llm is not None:
+            print("--llm is ignored with --robot ros: set the social node's parameter llm")
         session = RemoteSession()
         print("waiting for the social node (ros2 run hrai_social social_node)...", flush=True)
         session.wait_for_node()
     else:
-        session = TabletSession(robot=a.robot, db=a.db)
+        session = TabletSession(robot=a.robot, db=a.db, llm=llm_parser.make(a.llm))
     voice = Voice(a.voice)
     console = Console(session, a.view, voice, None if a.no_log else Path(a.log), color)
     print(console.style.head("TIAGo tablet · Tell Me, Show Me") +
-          console.style.dim(f"   (voice: {voice.engine}; robot: {a.robot}; /help for commands)"))
+          console.style.dim(f"   (voice: {voice.engine}; robot: {a.robot}; "
+                            f"llm: {getattr(getattr(session, 'llm', None), 'mode', 'off')}; /help for commands)"))
     try:
         if a.script:
             for raw in Path(a.script).read_text(encoding="utf-8").splitlines():

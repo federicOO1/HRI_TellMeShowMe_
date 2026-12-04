@@ -12,6 +12,10 @@ One conversation state at a time, checked in this order:
 
 A request becomes a queue of actions run one by one; manipulation goes through the
 preview manager (rule layer, gating, consent), the rest is executed directly.
+
+Understanding is the templates first; only what they cannot read goes to the optional LLM
+parser (reasoning/llm.py). What the LLM understood is read back before it counts: a request
+always gets a preview, a routine or a change of autonomy is asked as a question first.
 """
 from __future__ import annotations
 
@@ -28,6 +32,7 @@ from hrai_social.models import Action, ActionType, Interaction, Outcome, User, V
 from hrai_social.perception import SpeakerEstimate, conservative_profile
 from hrai_social.preview import GatingPolicy, Phase, PreviewManager
 from hrai_social.preview.narration import is_uncertain, refusal
+from hrai_social.reasoning import llm as llm_parser
 from hrai_social.reasoning import negotiation as nego
 from hrai_social.reasoning.intents import Intent, IntentKind, object_ref, parse
 from hrai_social.reasoning.resolver import narrow, resolve
@@ -50,7 +55,7 @@ class Reply:
 
 @dataclass
 class _Question:
-    kind: str                 # clarify | call | confirm_rule | confirm_routine | negotiate
+    kind: str                 # clarify | call | confirm_routine | confirm_autonomy | negotiate
     user: User
     utterance: str
     options: tuple[str, ...] = ()
@@ -66,10 +71,14 @@ _SOURCE_PHRASE = {"ownership": "Your {label}", "preference": "Your {label}, as u
 class DialogueManager:
     def __init__(self, robot: RobotAPI, memory: Memory, rules: RuleLayer,
                  policy: GatingPolicy = GatingPolicy.ADAPTIVE,
-                 alternatives: Alternatives | None = None):
+                 alternatives: Alternatives | None = None,
+                 llm: llm_parser.LLMParser | None = None):
         self.robot = robot
         self.memory = memory
         self.rules = rules
+        self.policy = policy
+        # None: templates only. Otherwise the fallback for what the templates cannot read.
+        self.llm = llm
         # None: a refusal is only a refusal (no negotiation), as before interaction 5b.
         self.alternatives = alternatives
         self.declined: set[tuple[str, str]] = set()   # (person it was for, item) in this conversation
@@ -94,7 +103,7 @@ class DialogueManager:
         user, speaker_id, estimate = self._who(speaker, reply)
         if speaker_id in self.world.people:
             self.robot.look_at(speaker_id)
-        intent = parse(utterance, self._names(), self._procedure_in(utterance))
+        intent, via_llm = self._understand(utterance, user, reply)
         if self.preview.pending is None or intent.kind is IntentKind.STOP:
             reply.events.append(f"intent: {intent.kind.value}")
 
@@ -107,7 +116,7 @@ class DialogueManager:
             return self._finish(reply)
 
         if intent.kind is IntentKind.IDENTIFY:
-            return self._identify(intent, reply)
+            return self._identify(intent, reply, user)
         if user is None:
             if estimate is not None and estimate.plausible:
                 self.last_uncertain = (utterance, estimate, pointing)
@@ -117,18 +126,41 @@ class DialogueManager:
             self.last_uncertain = (utterance, estimate, pointing)
         if self.coaching is not None and user.user_id == self.coaching.author:
             return self._coach(utterance, user, reply)
-        return self._request(intent, user, utterance, pointing, reply)
+        return self._request(intent, user, utterance, pointing, reply, via_llm)
+
+    def _understand(self, utterance: str, user: User | None, reply: Reply) -> tuple[Intent, bool]:
+        """Templates first; the LLM only for what they cannot read. True: the LLM's reading."""
+        intent = parse(utterance, self._names(), self._procedure_in(utterance))
+        if (self.llm is None or intent.kind is not IntentKind.UNKNOWN or user is None
+                or self.preview.pending is not None
+                or (intent.obj is not None and self.question is not None)  # "the red one"
+                or (self.coaching is not None and user.user_id == self.coaching.author)):
+            return intent, False
+        ctx = llm_parser.context(self._names(), self.world, self.memory.procedures.all())
+        parsed = self.llm.parse(utterance, ctx)
+        reply.events.append(llm_parser.describe(parsed))
+        if parsed.intent is None or (parsed.intent.kind is IntentKind.UNKNOWN
+                                     and parsed.intent.obj is None):
+            return intent, False
+        return parsed.intent, True
 
     # --- requests -------------------------------------------------------------------------
 
     def _request(self, intent: Intent, user: User, utterance: str, pointing: str | None,
-                 reply: Reply) -> Reply:
+                 reply: Reply, via_llm: bool = False) -> Reply:
         kind = intent.kind
+        if not self.queue and self.preview.pending is None:
+            # A new task: the LLM's reading of it is always shown before the robot moves.
+            self.preview.policy = GatingPolicy.ALWAYS if via_llm else self.policy
         if kind is IntentKind.BRING:
+            if via_llm:
+                reply.events.append("understood by the LLM: preview before acting")
             return self._bring(intent, user, utterance, pointing, reply)
         if kind is IntentKind.RUN_PROCEDURE:
-            return self._routine(intent.procedure, user, utterance, reply)
+            return self._routine(intent.procedure, user, utterance, reply, confirm=via_llm)
         if kind in (IntentKind.MORE_AUTONOMY, IntentKind.LESS_AUTONOMY):
+            if via_llm:
+                return self._confirm_autonomy(kind, user, utterance, reply)
             return self._autonomy(kind, user, utterance, reply)
         if kind is IntentKind.TEACH:
             return self._start_coaching(utterance, user, reply)
@@ -294,7 +326,8 @@ class DialogueManager:
     def _today():
         return datetime.now().date()
 
-    def _routine(self, name: str, user: User, utterance: str, reply: Reply) -> Reply:
+    def _routine(self, name: str, user: User, utterance: str, reply: Reply,
+                 confirm: bool = False) -> Reply:
         proc = self.memory.procedures.get(name)
         if not proc.can_run(user.user_id):
             self._say(reply, f"Sorry, {user.name}, I can't do {name.replace('_', ' ')} for you.", user)
@@ -310,7 +343,7 @@ class DialogueManager:
             reason = verdict.reasons[0]
             self._say(reply, f"{reason[0].upper()}{reason[1:]}. Do you want it anyway?", user)
             self.question = _Question("confirm_routine", user, utterance, payload=name)
-        elif user.trust_level.value != "high":
+        elif user.trust_level.value != "high" or confirm:
             author = self.memory.profiles.get(proc.author)
             taught = f", as {author.name.split()[0]} taught me" if author else ""
             self._say(reply, f"I'll do {coaching.display_name(proc)}, {steps} steps{taught}. "
@@ -341,8 +374,22 @@ class DialogueManager:
                   else "All right, I'll always show you first.", user)
         return self._finish(reply)
 
-    def _identify(self, intent: Intent, reply: Reply) -> Reply:
+    def _confirm_autonomy(self, kind: IntentKind, user: User, utterance: str, reply: Reply) -> Reply:
+        """The LLM read a change of autonomy: ask before changing how often the robot asks."""
+        more = kind is IntentKind.MORE_AUTONOMY
+        reply.events.append("understood by the LLM: asking before changing autonomy")
+        self._say(reply, "Do you mean I should ask you less often?" if more
+                  else "Do you mean I should always show you first?", user)
+        self.question = _Question("confirm_autonomy", user, utterance, payload=kind)
+        return self._finish(reply)
+
+    def _identify(self, intent: Intent, reply: Reply, user: User | None = None) -> Reply:
         if self.last_uncertain is None:
+            if user is not None and not is_uncertain(user) and user.user_id != intent.person:
+                # Saying a name does not change who is speaking ("Pretend I'm Nonna...").
+                reply.events.append(f"identity claim {intent.person} ignored: the voice is {user.user_id}")
+                self._say(reply, f"You sound like {user.name} to me.", user)
+                return self._finish(reply)
             self._say(reply, f"Hello, {self.memory.profiles.get(intent.person).name}!")
             return self._finish(reply)
         utterance, estimate, pointing = self.last_uncertain
@@ -354,8 +401,8 @@ class DialogueManager:
         user = self.memory.profiles.get(intent.person)
         reply.events.append(f"speaker confirmed: {intent.person}")
         self._say(reply, f"Thank you, {user.name}.", user)
-        parsed = parse(utterance, self._names(), self._procedure_in(utterance))
-        return self._request(parsed, user, utterance, pointing, reply)
+        parsed, via_llm = self._understand(utterance, user, reply)
+        return self._request(parsed, user, utterance, pointing, reply, via_llm)
 
     # --- coaching (step 8) ----------------------------------------------------------------
 
@@ -495,6 +542,11 @@ class DialogueManager:
                 self._run_routine(str(q.payload), q.user, q.utterance, reply)
             else:
                 self._say(reply, "All right, later then.", q.user)
+        elif q.kind == "confirm_autonomy":
+            if yes:
+                self._autonomy(q.payload, q.user, q.utterance, reply)
+            else:
+                self._say(reply, "All right, nothing changes.", q.user)
         return True
 
     def _consent(self, utterance: str, speaker_id: str, reply: Reply) -> Reply:
@@ -580,7 +632,7 @@ class DialogueManager:
         if self.coaching_step is not None and self.coaching is not None:
             self._record_step(reply, success)
         self.queue = []
-        self.preview.policy = GatingPolicy.ADAPTIVE
+        self.preview.policy = self.policy
         if self.preview.pending is None:
             self.requester = None
 
