@@ -1,8 +1,15 @@
 # Figures for the report
 
 > **Draft.** These figures are a first attempt: we still have to review them together, change what does not work, and choose which ones go into the report.
+>
+> **Outdated since the merge of 4 December.** They were drawn from `main` before `sim-world-remote` was merged into it, so some show the code of 3 December. Still current: `fig_pipeline`, `fig_speaker_fusion`, `fig_validation_speaker`, `fig_validation_gating` and `home_layout` (drawn again on the merged code, they come out the same). To update in `make_figures.py`:
+> - `fig_architecture`: remove Whisper (it is on the unmerged `microphone` branch) and "intents EN/IT" (the project is English only); add the negotiation, the LLM fallback parser as developed (with Ollama · qwen3:8b as the existing part), and the ROS side we built (social node, `RosRobot`, ROS tablet, RViz preview, `home.world` and map, walking person, object attacher).
+> - `fig_representation`: "il solito tè" becomes "the usual tea"; add a row for the alternatives of the negotiation (substitutes, similar people, Nonna's almonds in the history).
+> - `fig_state_machine`: a refusal by a person's restriction leads to the negotiation, a child-safety refusal to "Shall I ask Nonna?"; the gate labels should match `gating.py` (narrate when trust is high, or medium with nothing risky); a request read by the LLM always gets a preview.
+> - `fig_trust_session`: `SCENE_EN` still has the Italian headers of the old video script; on today's English script (with 5b) comment lines become scene names and the labels overlap. Use the English headers, and count a comment as a scene only when its head is one of them.
+> - New: figures for validation experiments 5 (negotiation) and 6 (parsing).
 
-Generated from the code and its data by `make_figures.py` (no number typed by hand). Each figure exists as PNG (drafts, slides) and PDF (vector, for the report).
+Generated from the code and its data by `make_figures.py` (no number typed by hand). Each figure exists as PNG (drafts, slides) and PDF (vector, for the report). The script needs matplotlib, which is in `exchange/hrai_social/requirements-dev.txt`: in a venv made before 4 December, run `.venv/bin/pip install -r requirements-dev.txt` again.
 
 ```bash
 cd exchange/hrai_social

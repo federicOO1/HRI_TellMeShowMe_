@@ -229,6 +229,8 @@ python3.10 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m hrai_social.tablet inner        # in a second terminal: the inner state, live
 .venv/bin/python -m hrai_social.tablet --script scripts/video_demo.txt --pace 1   # the video script
 .venv/bin/python -m hrai_social.validation          # functional validation -> validation_results/
+.venv/bin/python -m hrai_social.tablet --llm replay  # with the LLM parser, from its recorded answers (live: needs Ollama)
+.venv/bin/python ../../docs/figures/make_figures.py  # the report's draft figures -> docs/figures/ (matplotlib)
 ```
 
 ### Tablet
@@ -249,5 +251,5 @@ Every turn is logged to `runs/latest/turns.jsonl` (with a memory snapshot at the
 
 ### Functional validation
 
-Four seeded experiments for the report (§6.3): which object a request means (52 labelled requests), norms (184 combinations + critical cases), unsure speaker (Monte Carlo), cost of previews (simulated users). The results, with tables ready for the report, go to `validation_results/validation_results.md`.
+Six seeded experiments for the report (§6.3): which object a request means (52 labelled requests), norms (184 combinations + critical cases), unsure speaker (Monte Carlo), cost of previews (simulated users), negotiation (every request a restriction forbids, with scripted persons), parsing (157 sentences from HuRIC and ours, templates and the LLM's recorded answers, then adversarial requests). The results, with tables ready for the report, go to `validation_results/validation_results.md`.
 

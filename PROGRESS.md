@@ -16,12 +16,14 @@ What has been built so far, how to run it, and what is left. The full plan is in
 
 **4 December, the whole video script in Gazebo:** `scripts/video_demo.txt` ran twice in one go through the ROS tablet, with the walking person (see "Runtime check of the whole video script"). In the first run every interaction ended as on the mock but one: in 5b easy the bowl's handover to Nonna found no pose. A handover now gets a wider second search when the first finds nothing (checked in Gazebo with the first search forced to fail). In the second run, with it, 5b worked and the recall of Nonna's tea failed instead, at the carry of the mug: each run has had one arm motion whose planning failed by chance, each time another one. The microphone (Whisper, push to talk in the tablet) is on its own branch, **`microphone`**, pushed and not merged: the tablet stays the robot's ear for now. Next: make a failed carry try once more before giving up, then record the video.
 
-**Recap up to 3 December (evening)**
+**4 December, the merge:** `sim-world-remote` merged into **`main`** (`63ff99c`): the simulation, the negotiation, the LLM parser, English only and the two Gazebo runs of the video script. `main` already had federicOO1's draft figures for the report (`docs/figures/`, drawn from the code by `docs/figures/make_figures.py`), which are kept as they are; they were drawn before the merge and some are outdated (see `docs/figures/README.md`). The `microphone` branch was left out on purpose: no microphone for now. 337 tests pass on `main`. The project was checked against the guidelines again: the software covers everything they ask of the project; the three graded deliverables (report, 3-minute video, code ZIP) are not started. What is left, in order, is under "Next steps".
 
-Work is on the branch **`sim-world-remote`** (pushed). It has everything, including `main`'s tablet and validation (merged on 3 December). `main` does not have the simulation work yet.
+**Recap (4 December, after the merge)**
+
+Since 4 December everything is on **`main`** (`sim-world-remote` merged, `63ff99c`), with federicOO1's draft figures in `docs/figures/`. Only the microphone is elsewhere: on the branch **`microphone`**, pushed and not merged.
 
 **Short recap**
-- **Social layer, steps 0–10: done.** 283 tests passed on 3 December; 310 with the negotiation (4 December). It runs on the mock robot on any laptop: the demo, the tablet, and the functional validation, which produces the report's tables (§6.3).
+- **Social layer, steps 0–10: done.** 283 tests passed on 3 December; 310 with the negotiation, 337 on `main` after the merge (4 December). It runs on the mock robot on any laptop: the demo, the tablet, and the functional validation, which produces the report's tables (§6.3).
 - **Simulation: done.**
   - TIAGo in the furnished `home.world`.
   - Navigation: Nav2 on a map generated from the world, with calibrated odometry. The robot stops 4–9 cm from the goals.
@@ -36,13 +38,16 @@ Work is on the branch **`sim-world-remote`** (pushed). It has everything, includ
   - interactions 1, 2, 3 and 5 of the video script;
   - interaction 4 from start to end: the lesson (the mug and the teapot onto the tray on the counter, the tray to Nonna), the refusal at 11:00, and the recall at 16:30, all 6 steps;
   - "Bring me my mug" with the animated preview in RViz.
-- **Left:**
-  - record the video in Gazebo with the walking person;
-  - write the report;
+- **Also done on 4 December:** interaction 5b (the negotiation) and the LLM parser, checked in Gazebo; the whole video script twice in Gazebo with the walking person.
+- **Left** (the guidelines' three deliverables; see "Next steps"):
+  - the report (20–30 pages; the title page needs every name, both matricola numbers and the contribution statement);
+  - the 3-minute video, after the carry retry;
+  - the code ZIP;
+  - the draft figures brought up to date with the merged code;
   - the "Open points".
 
 **Restart on another PC**
-1. `git clone https://github.com/federicOO1/HRI_TellMeShowMe_.git && cd HRI_TellMeShowMe_ && git switch sim-world-remote`
+1. `git clone https://github.com/federicOO1/HRI_TellMeShowMe_.git && cd HRI_TellMeShowMe_` (everything is on `main`). In an older clone: `git switch main && git pull`, then run the `pip install` line of "How to run" again (matplotlib was added for the figures).
 2. Run the tests (first block of "How to run").
 3. Build the image (about 20 min on 4 cores, about 10 GB of disk).
 4. Start the container: `bash start_tiago.sh` with an NVIDIA GPU (needs `nvidia-container-toolkit`; the container is `hrai_sim`), otherwise `bash start_tiago_cpu.sh` (the container is `tiago_sim`).
@@ -57,16 +62,22 @@ On Windows, clone and run inside WSL2 and check the clock first: see "Windows wi
 
 On the 4-core laptop without GPU the simulation ran at about 0.4× real time with Gazebo, RViz and MoveIt open; on a 48-core PC under WSL2 (also software rendering) at about 0.78×.
 
-**Next steps, in order**
-1. Record the video. Run `scripts/video_demo.txt` through the ROS tablet with `person_walker` running, and Gazebo and RViz on screen. Use Gazebo's window only to look (see the note under "How to run").
-2. The report: start with the Introduction and the Related work.
-3. The rest is under "Open points".
+**Next steps, in order** (checked against the guidelines on 4 December)
+1. **Dates and the title page.** Find the cut-off date on the course page (the guidelines give none) and plan back from it. Collect for the title page every student's full name and matricola, and agree on the contribution statement (equal, or each student's part).
+2. **Decide what the report and the video claim.** The corridor courtesy ("excuse me" when passing the walking person) and the gaze during clarification (looking at each mug as it asks) are in `PROJECT_PROPOSAL.md` but not built. Either build them, or take them out of the storyboard (§6.1) and the report and keep RQ5/H6 as the design of a future behaviour. The guidelines ask only for path planning and obstacle avoidance, which is done. The microphone stays out.
+3. **Carry retry.** When the carry search finds nothing, search once more with a fresh OMPL budget before putting the object back, as the handover does; check it in Gazebo with the first search forced to fail.
+4. **Record the video.** Run `tools/relocalize.py`, start `person_walker`, put Gazebo (from above), RViz and the tablet with the inner view on screen. Run `scripts/video_demo.txt` in one go through the ROS tablet; if one motion fails, redo that interaction alone and splice it in (the recall needs the lesson of interaction 4, and trust comes from interactions 1 and 2). Copy `runs/latest` out of the repo right after: the Results need its `turns.jsonl` and memory snapshot. Use Gazebo's window only to look (see the note under "How to run").
+5. **Edit the video** to about 3 minutes (speed-ups marked on screen, each typed line as a caption, the inner state as callouts) and upload it unlisted; its link goes in the report.
+6. **Figures.** Bring the draft figures up to date with the merged code (`docs/figures/README.md` lists what is outdated) and add figures for validation experiments 5 and 6.
+7. **The report**, in the order of the guidelines (slide 4). The Introduction, Related work and Design can start now from `PROJECT_PROPOSAL.md` §1–3, corrected to what is built.
+8. **The code ZIP** from the final `main`: without the `.DS_Store` files, `exchange/simulation/Untitled` and the Booster leftovers, with a README about this project, and with `reasoning/llm_cache.json` so the LLM's answers replay without Ollama.
+9. Optional: the synthetic questionnaire results (§7.5), an office-hour meeting to confirm the scope, and the "Open points".
 
-When the branch is reviewed, merge `sim-world-remote` into `main`.
+`sim-world-remote` was merged into `main` on 4 December (`63ff99c`).
 
 ## Timeline (for the report)
 
-When each part was done, from the commits (the work in a commit was done in the hours before it). The rest is on `sim-world-remote`; work done on `main` is marked. The decisions table below has the date each decision was written down, and every runtime check has its date in its title.
+When each part was done, from the commits (the work in a commit was done in the hours before it). The rest was done on `sim-world-remote`, merged into `main` on 4 December; work done on `main` before the merge is marked. The decisions table below has the date each decision was written down, and every runtime check has its date in its title.
 
 **30 November 2026**
 - Social layer, steps 0–7: models, `RobotAPI` and the mock robot, knowledge and norms with the rule layer, speaker identification and social signals, memory (SQLite), preview (gating, narration, consent, re-plan), dialogue manager. The furnished `home.world` and this log (`377cbe3`, after the initial commit `e668579`).
@@ -94,10 +105,14 @@ When each part was done, from the commits (the work in a commit was done in the 
   - this log brought up to date.
 
 **4 December 2026**
+- On `main`: draft figures for the report, drawn from the code by `docs/figures/make_figures.py` (federicOO1, `534dd71`).
 - Proposal and literature list updated with the course slides and the extension plan (`5caf446`).
 - Interaction 5b, the negotiation, on the mock robot: alternatives knowledge, dialogue, demo scene `5b`, video script, validation experiment 5; "refuse before asking which one?".
 - LLM fallback parser (branch `ollama-parser`): Ollama installed in WSL without root, qwen3:8b on the RTX 4090; `reasoning/llm.py`, `--llm off/replay/live`, answers recorded in `reasoning/llm_cache.json`; validation experiment 6 (157 sentences, 91 from HuRIC; 16 adversarial requests). It found that "Pretend I'm Nonna..." got "Hello, Nonna Rosa!" (fixed: "You sound like Luca to me.").
 - `ollama-parser` merged into `sim-world-remote`. In Gazebo through the ROS tablet: interaction 5b, easy and difficult, and an LLM request with the node in live mode (Ollama reached from the container at `host.docker.internal`).
+- The project in English only (`45b4678`).
+- The whole video script twice in Gazebo through the ROS tablet, with the walking person; the handover's wider search and `tools/relocalize.py` (`711b51a`, see "Runtime check of the whole video script").
+- `sim-world-remote` merged into `main` (`63ff99c`), keeping the draft figures; the `microphone` branch left out. 337 tests pass.
 
 ## How to run
 
@@ -109,6 +124,7 @@ python3.10 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m hrai_social.tablet        # talk to the robot live (user view + inner state, voice)
 .venv/bin/python -m hrai_social.validation    # functional validation, report §6.3 (writes validation_results/)
 .venv/bin/python -m hrai_social.tablet --llm replay   # with the LLM parser, from the recorded answers (live: needs Ollama)
+.venv/bin/python ../../docs/figures/make_figures.py  # the report's draft figures -> docs/figures/ (matplotlib, in requirements-dev.txt)
 ```
 
 ### The demo (`exchange/hrai_social/hrai_social/demo.py`)
@@ -130,6 +146,7 @@ cd exchange/hrai_social
 | `3` | Interaction 3: Luca (high trust) asks for the bowl, no preview |
 | `4` | Interaction 4: Luca teaches "Nonna's tea" step by step; at 11:00 the family rule asks for confirmation; at 16:30 the robot runs the routine; Luca may not change it |
 | `5` | Interaction 5: knife refused to Luca with an offer to call Nonna; cookies refused because of Nonna's diet; uncertain speaker, then "It's me, Nonna" |
+| `5b` | Interaction 5b, the negotiation: Luca wants to bring Nonna the cookies and accepts the almonds instead (easy); Nonna declines both offers and insists, the robot holds firm once and, asked again, does not repeat the offers (difficult) |
 | `trust` | Table of how the gate changes with trust (ask vs. narrate), then "You can just do it" |
 | `memory` | What the robot remembers about Nonna: trust history, preferences, episodes, usual mug |
 
@@ -222,12 +239,13 @@ Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 core
 | 8 | Coaching: teaching a routine step by step, recall, permissions | Done | `hrai_social/coaching/` |
 | 9 | Tablet: live console with user view, inner-state view, voice, JSONL log and snapshots, video script | Done | `hrai_social/tablet/`, `scripts/video_demo.txt` |
 | 10 | Functional validation (report §6.3): references, norms, speaker uncertainty, gating cost; trust calibrated after it | Done | `hrai_social/validation/` |
-| 11 | ROS backend (`RosRobot`: Nav2, MoveIt pick, place, handover, head, RViz preview) and the social node, driven by the tablet | Done; interactions 1–5 checked in Gazebo through the tablet (see "Runtime check through the tablet") | `hrai_social/ros/`, `exchange/simulation/simulation/` |
+| 11 | ROS backend (`RosRobot`: Nav2, MoveIt pick, place, handover, head, RViz preview) and the social node, driven by the tablet | Done; interactions 1–5 checked in Gazebo through the tablet (see "Runtime check through the tablet"); the whole video script ran twice with the walking person on 4 December (see "Runtime check of the whole video script") | `hrai_social/ros/`, `exchange/simulation/simulation/` |
 | — | Map of `home.world`, `nav.launch.py` per world, base odometry calibration, Nav2 round trip | Done (see below) | `exchange/simulation/` |
 | — | Grasping: grasp poses, MoveIt client, object attachment, pick check from the table and counter | Done; checked in Gazebo (see below) | `exchange/simulation/simulation/`, `tools/pick_check.py` |
 | 12 | Negotiation (interaction 5b): allowed substitutes ranked by the person's history and by similar people, a fact for children, at most two offers, holds firm once, remembers declines; forbidden candidates dropped before "which one?"; validation experiment 5 | Done; checked in Gazebo through the tablet (4 December) | `hrai_social/knowledge/alternatives.py`, `hrai_social/reasoning/negotiation.py`, `hrai_social/validation/negotiation.py` |
-| 13 | LLM fallback parser (Ollama, qwen3:8b): only for what the templates miss, answer fixed by a JSON schema, read back before it counts, recorded and replayed; validation experiment 6 (HuRIC + ours, adversarial phrasing) | Done; merged into `sim-world-remote`; checked in Gazebo with the node in live mode (4 December) | `hrai_social/reasoning/llm.py`, `hrai_social/validation/parsing.py`, `scripts/build_huric_requests.py` |
-| — | Video, report | To do | |
+| 13 | LLM fallback parser (Ollama, qwen3:8b): only for what the templates miss, answer fixed by a JSON schema, read back before it counts, recorded and replayed; validation experiment 6 (HuRIC + ours, adversarial phrasing) | Done; merged into `sim-world-remote`, then into `main`; checked in Gazebo with the node in live mode (4 December) | `hrai_social/reasoning/llm.py`, `hrai_social/validation/parsing.py`, `scripts/build_huric_requests.py` |
+| — | Microphone (Whisper, push to talk in the tablet) | On its own branch `microphone`, pushed and not merged: no microphone for now | `perception/speech.py` on that branch |
+| — | Video, report, code ZIP | To do; draft figures for the report, to be updated to the merged code and reviewed together | `docs/figures/make_figures.py`, `docs/figures/README.md` |
 
 ## What each part does
 
@@ -245,7 +263,7 @@ Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 core
 - `scripts/calibrate_base.sh`, run by both launch files, calibrates the wheel odometry of the simulated base (see the runtime check).
 - `scripts/start_nav2.sh`, run by `nav.launch.py`, asks Nav2's two lifecycle managers to start their nodes a few seconds after they exist, and makes the transitions itself if a manager hangs (see "How to run").
 - `config/nav2_params_scan_raw.yaml` is tuned for the simulated base: goal tolerance 0.08 m / 0.1 rad, DWB minimum speeds above the base's dead zone, AMCL's beam model (see "Decisions").
-- Top view for the report: `docs/figures/home_layout.png`, drawn by `tools/plot_home_layout.py`.
+- Top view for the report: `docs/figures/home_layout.png`, drawn by `tools/plot_home_layout.py`. The other draft figures for the report are in `docs/figures/` too, drawn by `docs/figures/make_figures.py` (see `docs/figures/README.md`).
 - `hrai_social/tests/test_home_world.py` checks the world without a simulator:
   - the file is in sync with its generator;
   - every symbol used by the code exists in the world;
@@ -299,7 +317,7 @@ Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 core
   - "That's it" or "I'm done" saves the routine and the robot summarises it. "Forget it" or "never mind" discards it.
   - While Luca teaches Nonna's routine, "the mug" is resolved with Nonna's preferences, and the steps are done on her behalf, so the personal-object norm is satisfied. Safety norms still apply to Luca.
   - Changing an existing routine goes through the rule layer: only its owner may change it (a general norm since the validation; before, only Luca was stopped).
-- **Demo.** `python -m hrai_social.demo` runs interactions 1, 2, 3, 4 (coaching, family rule, recall) and 5 from natural sentences, a trust/gating table and the memory snapshot, on the mock robot.
+- **Demo.** `python -m hrai_social.demo` runs interactions 1, 2, 3, 4 (coaching, family rule, recall), 5 and 5b (the negotiation) from natural sentences, a trust/gating table and the memory snapshot, on the mock robot.
 
 ### Social layer on the simulated robot (step 11)
 
@@ -339,7 +357,7 @@ Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 core
 - Commands stand in for the perception the simulation lacks: `@luca …` (who speaks), `/unsure` (a voice the robot cannot tell apart), `/point red_mug` (a gesture), `/time 16:30`, `/move luca armchair`, `/where`, `/who`, `/memory nonna`, `/reset`.
 - Voice: Piper if installed (`$PIPER_MODEL`), otherwise macOS `say`, otherwise espeak; on its own thread, so the console never waits.
 - Every turn is logged to `runs/latest/turns.jsonl`, with a memory snapshot at the end: material for the report's inner representation (§6.2).
-- `scripts/video_demo.txt` replays interactions 1–5 in the order of the video (`--script … --pace 1`).
+- `scripts/video_demo.txt` replays interactions 1–5 and 5b in the order of the video (`--script … --pace 1`).
 - The robot behind it is a parameter: `--robot mock` (in the same process), or `--robot ros`, the simulated TIAGo through the social node (step 11, see "How to run").
 
 **Functional validation** (`hrai_social/validation/`, step 10, `python -m hrai_social.validation`). Seeded, under a second; writes `validation_results/validation_results.md` (tables for the report) and `.json`.
@@ -350,6 +368,8 @@ Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 core
 | 2 · Norms: 184 combinations of person × object × action × recipient (+ routines, tea time), against household rules written apart from the code, plus 19 critical cases | **42 / 42 unsafe requests refused**, 0 / 142 safe requests wrongly refused, 19 / 19 critical cases |
 | 3 · Unsure who is speaking (Monte Carlo, noisy cues) | With Nonna and Luca side by side: the child gets the knife in 0.1–2.5 % of trials with our conservative profile, 7–12 % when acting on the most likely person; the price is a "who is asking?" in 16–37 % of Nonna's requests. Not zero: if the camera sees the wrong person, the robot can be confidently wrong |
 | 4 · What previews cost (simulated users, 5 / 10 / 30 % wrong proposals) | After the trust calibration, adaptive gating executes about as few errors as always asking for an unreliable robot (Nonna at 30 %: 2.9 against 3.6 per 100 tasks, before calibration 10.8), and saves about a quarter of the consents for a reliable one |
+
+Experiments 5 (negotiation) and 6 (parsing, with the adversarial phrasing) were added on 4 December: results under "Where we left off" and in `PROJECT_PROPOSAL.md` §6.3. With them the run takes about 2.5 s.
 
 What the validation found, and what was changed:
 - **Gesture without object words** ("bring me that" + pointing) led to an unnecessary question, and **a request without a verb** ("my cup, please") was not understood: 46 / 52 before, fixed in the dialogue manager.
@@ -610,7 +630,11 @@ Found as well (the first three and the last are under "Open points"):
 - Negotiation: once the robot has held firm and closed the negotiation, "No, I want the cookies" gets "Sorry, I didn't understand". The templates read it as "no", and so does the LLM (with the cookies), and a "no" with no open question answers nothing. Fix in the dialogue: just after a negotiation, a "no" or a request that names the refused object is insisting, and gets the firm answer again. (In the video script it does not happen: the tea taught in interaction 4 gives a second offer, so Nonna insists while the question is still open.)
 - The preview of an LLM request reads back the object ("I'll pick up the bowl from the side") but gives the gate's reason ("because Luca is close by"), not that the robot is checking what it understood. Saying so would make the read-back explicit.
 - LLM parser: the templates' negations ("you don't have to ask me", "my tea cup, if you don't mind") are read as "no"; sending a long sentence that the templates read as yes/no to the LLM too would fix most of them (experiment 6). Re-record with `python -m hrai_social.validation --llm live` after any change to the prompt or the scenario.
-- Decided on 4 December: the LLM only parses what the templates miss. The extension plan of 4 December, in order (negotiation, LLM parser, microphone, corridor courtesy, synthetic results, gaze and trust plots), is in PROJECT_PROPOSAL.md §9 and LITERATURE_AND_IDEAS.md Part 2.
+- Decided on 4 December: the LLM only parses what the templates miss. The extension plan of 4 December, in order (negotiation, LLM parser, microphone, corridor courtesy, synthetic results, gaze and trust plots), is in PROJECT_PROPOSAL.md §9 and LITERATURE_AND_IDEAS.md Part 2. Status after the merge: 1 and 2 are done; 3 is on the branch `microphone`, left out; 4–6 are open.
+- The corridor courtesy and the gaze during clarification are described in `PROJECT_PROPOSAL.md` (§1.2 O5, §3.5, §4.2, §4.4, §4.5, §6.1, RQ5/H6) but not built: build them, or keep them out of the report and the video (see "Next steps", step 2).
+- `docs/figures/make_figures.py` still has Italian ("intents EN/IT", "il solito tè", the old Italian headers of the video script). Drawn again on today's English script, `fig_trust_session` mislabels the scenes (comment lines become scene names). `fig_architecture` shows Whisper and has no negotiation, and `fig_state_machine` stops at a refusal. Details in `docs/figures/README.md`.
+- Two texts in the code still describe the past: `validation/__init__.py` says "Four experiments" (there are six), and `validation/__main__.py` writes "(branch `sim-world-remote`)" into the limits of `validation_results.md`.
+- Before zipping the code: 10 tracked `.DS_Store` files; `exchange/simulation/Untitled` (a stray script with an Italian comment); `exchange/hello_booster.py`, `exchange/teleop_cpp`, `exchange/scan_relay.py` and `HRAI_SETUP.md` from the course's Booster set-up; the top-level `README.md` is the course container's; `project_tree.txt` is from the initial commit.
 - Piper TTS for the robot's voice.
 - Take the exact references of the seminar papers for the Related work.
-- Start drafting the Introduction and Related work.
+- Start drafting the Introduction and Related work (no report pages exist yet).

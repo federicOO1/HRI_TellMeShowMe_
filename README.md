@@ -1,5 +1,7 @@
 # TIAGo + Booster T1 Simulation Stack
 
+> **Our project, "Tell Me, Show Me"** (HRAI course, Sapienza): a TIAGo home assistant in Gazebo, with the social layer in `exchange/hrai_social` and the simulation in `exchange/simulation`. Start from `PROGRESS.md` (status, how to run, restart on another PC) and `PROJECT_PROPOSAL.md` (the plan). Everything is on `main`; the microphone input is on the branch `microphone`, not merged. The rest of this file is the course container's README.
+
 Integrated simulation environment for heterogeneous robots: **TIAGo** (Gazebo/ROS2) and **Booster T1** (Webots), orchestrated by **Circus** (MuJoCo) via **SimBridge** (ROS2 bridge).
 
 ## Clone the Repository

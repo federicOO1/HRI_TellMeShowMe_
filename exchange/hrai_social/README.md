@@ -18,6 +18,7 @@ Social layer of the "Tell Me, Show Me" TIAGo home assistant. Pure Python core (n
 | `validation/` | Functional validation for the report (§6.3): six experiments, results in Markdown and JSON |
 | `tablet/` | The robot's tablet: talk to the robot live, with a user view, an inner-state view and a voice |
 | `coaching/` | Teaching routines step by step (lessons, recording, recall, permissions) |
+| `ros/` | The only part that imports ROS: `RosRobot` (Nav2, MoveIt, head, preview in RViz), the social node, the tablet's link to it |
 
 ## Local setup (macOS / Linux)
 
@@ -27,7 +28,7 @@ python3.10 -m venv .venv
 .venv/bin/pip install -r requirements-dev.txt
 .venv/bin/python -m pytest -q
 .venv/bin/python -m hrai_social.demo          # all scenes
-.venv/bin/python -m hrai_social.demo 1 4      # scenes: 1, 2b, 3, 4, 5, trust, memory
+.venv/bin/python -m hrai_social.demo 1 4      # scenes: 1, 2b, 3, 4, 5, 5b, trust, memory
 ```
 
 `tests/test_home_world.py` also checks `../simulation/worlds/home.world` against `scenario.py`.
@@ -73,7 +74,7 @@ macOS `say`, else espeak), `--db FILE` to keep the memory between sessions, `--l
 `--robot mock` (in this process) or `--robot ros` (TIAGo in Gazebo, through the social node: run
 `ros2 run hrai_social social_node`, then `ros2 run hrai_social tablet`, in the simulation's container).
 
-`scripts/video_demo.txt` is the script of the video: interactions 1–5 in order.
+`scripts/video_demo.txt` is the script of the video: interactions 1–5 and 5b in order.
 
 ## The LLM fallback parser (Ollama)
 
@@ -131,3 +132,13 @@ Seeded: the same code gives the same numbers (experiment 6 replays the recorded 
 `--llm live` asks Ollama for any sentence not recorded yet). `scripts/build_huric_requests.py`
 rebuilds the HuRIC set from a clone of https://github.com/crux82/huric (Apache-2.0). Experiments 3–4 use simulated users: they
 show the design's trade-offs, not what people would do (that is the study of §7).
+
+## Figures for the report
+
+The report's draft figures are drawn from this package by `docs/figures/make_figures.py`, which needs matplotlib (in `requirements-dev.txt`):
+
+```bash
+.venv/bin/python ../../docs/figures/make_figures.py          # all, PNG and PDF, into docs/figures/
+```
+
+The list, and what is still to update, is in `docs/figures/README.md`.
