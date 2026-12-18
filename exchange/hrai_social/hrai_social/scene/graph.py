@@ -2,7 +2,8 @@
 
 Map nodes (house, rooms, places, the robot) are always known. An object or a person enters the graph
 when the head camera sees it, or when the robot holds it; once out of view it stays as remembered, with
-where it was and what it was on, and when it was last seen (world clock and tablet turn).
+where it was and what it was on, and when it was last seen (world clock and tablet turn). A memory the
+camera proves wrong (it looks where the thing was and the thing is not there) is dropped.
 
 Relations: in_room, door (between rooms), on (an object on a place), in (an object in a container),
 held_by (the robot or a person), near (a person near a place), owned_by.
@@ -72,6 +73,9 @@ class SceneTracker:
                 g.edges.extend(edges)
             elif name in self._memory:
                 seen, edges = self._memory[name]
+                if self._proved_wrong(seen, cam):
+                    del self._memory[name]      # the camera looks where it was and it is not there
+                    continue
                 g.nodes[name] = Node(name, seen.kind, seen.position, "remembered", seen.last_seen)
                 g.edges.extend(edges)
         self.graph = g
@@ -95,6 +99,11 @@ class SceneTracker:
             g.edges.append(Edge(name, "in_room", place.room))
         g.nodes[ROBOT] = Node(ROBOT, "robot", poses.positions().get(ROBOT), "known")
         g.edges.append(Edge(ROBOT, "in_room", world.places[world.robot_place].room))
+
+    def _proved_wrong(self, seen: Node, cam) -> bool:
+        x, y, z = seen.position
+        point = (x, y, z + PERSON_HEIGHT) if seen.kind == "person" else (x, y, z)
+        return cam.sees(point, self.walls)
 
     @staticmethod
     def _held(world: WorldState, name: str) -> bool:

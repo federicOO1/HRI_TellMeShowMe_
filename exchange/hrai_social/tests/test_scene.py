@@ -200,3 +200,25 @@ def test_figure(models, tmp_path):
     world, robot, t = track(models, "kitchen_table")
     draw(t.update(world, MockPoses(robot, models), turn=1), tmp_path / "g.png")
     assert (tmp_path / "g.png").stat().st_size > 0
+
+
+class Looking(MockPoses):
+    """The mock robot's poses with the head pointed at a given point."""
+    def __init__(self, robot, models, target):
+        super().__init__(robot, models)
+        self.target = target
+
+    def camera(self):
+        x, y, _ = self._robot_pose()
+        return Camera.looking_at((x, y, self.head_height), self.target)
+
+
+def test_a_memory_proved_wrong_is_dropped(models):
+    world, robot, t = track(models, "kitchen_table")
+    robot.look_at("luca")
+    t.update(world, MockPoses(robot, models), turn=1)
+    world.people["luca"] = "armchair"
+    g = t.update(world, Looking(robot, models, (4.0, 1.5, 0.5)), turn=2)     # looking elsewhere
+    assert g.nodes["luca"].state == "remembered"
+    g = t.update(world, Looking(robot, models, (4.55, -0.75, PERSON_HEIGHT)), turn=3)   # at the empty spot
+    assert "luca" not in g.nodes and not g.edges_of("luca")
