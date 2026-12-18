@@ -43,7 +43,7 @@ Each requirement of `HRAI-project_guidelines.pdf` is mapped to the section of th
 | Architecture (10) | Perception, generation, social reasoning, memory, mental models, knowledge, surrounding model, primitives | §4.1, with all 8 blocks |
 | Solution (4) | Figure of developed vs. existing components | §4.1 (colour-coded), §4.2 |
 | Implementation (11) | Tools, libraries, models | §5 |
-| | (HRI-5) Local camera and microphone with the simulator, since audio is not simulated; existing models, not trained ones | Typed speech on the tablet, which stands in for the microphone; a microphone input with faster-whisper and silero-vad is written on the separate branch `microphone`, not merged (§3.4); objects from ground truth, which HRI-5 allows for images |
+| | (HRI-5) Local camera and microphone with the simulator, since audio is not simulated; existing models, not trained ones | Speech from the laptop microphone (silero-vad + faster-whisper, push to talk in the tablet, merged into `main` on 18 December), with typing as the fallback (§3.4); objects from ground truth, which HRI-5 allows for images |
 | Results (12) | Interactions, commented video, different modalities, behaviours and reasoning | §6. Modalities: speech (typed on the tablet, spoken by TTS), pointing, gaze, visual preview, narration |
 | | Inner representation | §6.2 |
 | Evaluation (13) | Hypotheses, variables, null hypotheses, protocol | §7.1–7.4 |
@@ -72,7 +72,7 @@ A ROS 2 system on the simulated TIAGo with:
 - a furnished world and a moving person;
 - a semantic model of places, objects and people;
 - speaker identification and interpretation of social signals;
-- a tablet where people's sentences are typed, since the simulator has no audio (a microphone input is on a separate branch, not merged);
+- a tablet where people's sentences are spoken into the laptop microphone or typed, since the simulator has no audio;
 - user models, episodic and procedural memory;
 - a rule layer for norms, and a negotiation of alternatives when it refuses;
 - a dialogue manager: templates first, then an LLM that only parses what the templates miss;
@@ -105,7 +105,7 @@ About 3–4 pages in the report. For each group: what we take and what we do dif
 | Companion robots and ethics | Bisconti & Nardi 2018 (HRI-2) | The robot does not pretend feelings. It says what it does and why, and refuses openly. |
 | Social signal processing | Vinciarelli et al. 2009 (HRI-3) | Approval, rejection, correction and "stop" are social signals read from speech. The speaker is identified from voice, face and position. |
 | Human-aware navigation | Kruse et al. 2013; Rios-Martinez et al. 2014; Pacchierotti et al. 2006 (HRI-4, practical on social navigation) | Nav2 avoids the walking person. Planned, not built yet: when passing it, the robot slows down and says "excuse me", as in Pacchierotti's passing behaviour. Full social navigation (e.g. CoHAN, Singamaneni et al.) is future work. |
-| Perception tools | HRI-5 (faster-whisper, silero-vad, Piper; "do not train new models") | Existing models only: Piper for the robot's voice. The simulator has no audio, so people's sentences are typed on the tablet; a microphone input with faster-whisper and silero-vad is on a separate branch, not merged. |
+| Perception tools | HRI-5 (faster-whisper, silero-vad, Piper; "do not train new models") | Existing models only: Piper for the robot's voice. The simulator has no audio, so people's sentences come from the laptop microphone (silero-vad + faster-whisper) or are typed on the tablet. |
 | Human-aware planning and negotiation | Sebastiani, Lallement, Alami & Iocchi, ICAPS 2017; Lallement et al. 2014 (HATP) (HRI-6) | Interaction 5b negotiates an alternative when a restriction forbids the request. Simplified: a short exchange of ranked offers, not the negotiation of a hierarchical plan. |
 | Plan explanation | Chakraborti et al. 2017 (HRI-6) | A refusal names the norm and where it comes from (general or family rule), so the person's model of the house rules meets the robot's. |
 | Execution rules | Iocchi et al., ICAPS 2016 (HRI-6) | The corridor courtesy (planned, not built yet) is an execution rule of the slides' form: *if a person is near during goto, do say "excuse me" and slow down*. |
@@ -126,7 +126,7 @@ About 3–4 pages in the report. For each group: what we take and what we do dif
 | Language understanding benchmarks for robots | Bastianelli et al. 2014 (HuRIC) | Human-written commands to a home robot; its English commands are the test set for the LLM parser. |
 | Learning tasks from verbal instruction | Laird et al. 2017 (interactive task learning); Suriani's seminar (a task split into subtasks) | We keep *coaching as a sequence of subtasks*, stored as a symbolic procedure. (No course seminar on verbal coaching is among the slides in `Course Slides/`; if there is one, its papers go here.) |
 | Speaker identification and multimodal fusion | Survey of speaker recognition (e.g. Hansen & Hasan 2015); audio-visual active speaker detection | We fuse voice, face and position cues, and act conservatively when unsure. |
-| Speech recognition | Radford et al. 2023 (Whisper) | Used as it is, through faster-whisper, in the microphone input of the separate `microphone` branch (not merged). |
+| Speech recognition | Radford et al. 2023 (Whisper) | Used as it is, through faster-whisper, in the microphone input of the tablet. |
 | Questionnaires | Jian et al. 2000; Schaefer 2013; Hart & Staveland 1988 (NASA-TLX); Brooke 1996 (SUS) | Subjective measures in §7. |
 
 ---
@@ -160,7 +160,7 @@ Fetch and carry; simple routines (tea); medication reminders; recognising and ad
 - **The walking person** is a kinematic model that waits while its next step would bring it within 0.9 m of the robot, as a person would. Without this it would walk through the robot and push it (a stated simplification). Nav2 still has to avoid it on the way.
 - **Manipulation** uses planned reaches to grasp poses computed from object poses. When the gripper closes, the object is attached to the gripper (a stated simplification).
 - **Objects and people** are perceived from Gazebo ground-truth poses and turned into symbols.
-- **Speech** is typed on the terminal "tablet", which stands in for the robot's microphone, since the simulator has no audio. A microphone input (HRI-5: silero-vad finds where an utterance starts and ends, faster-whisper transcribes it, push to talk in the tablet) is written on the separate branch `microphone` and not merged: no microphone for now. The robot answers with text and with a TTS engine (Piper, otherwise macOS `say` or espeak).
+- **Speech** comes from the laptop microphone, since the simulator has no audio (HRI-5: silero-vad finds where an utterance starts and ends, faster-whisper transcribes it, push to talk in the tablet), or is typed on the terminal "tablet", the fallback used by the tests, the validation and the video script. The robot answers with text and with a TTS engine (Piper, otherwise macOS `say` or espeak).
 - **Pointing** ("that cup" + a gesture) is given on the tablet in simulation, and would come from body-pose estimation on a real robot. "Show me" works both ways: the robot shows its plan, the person shows what they mean.
 - **Speaker identification** fuses three cues: voice (the tablet's speaker field in simulation, a speaker embedding on a real robot), face (who is in the head camera's view after `look_at`, from ground truth) and location (who is where the voice comes from).
 - The **preview** is the MoveIt planned trajectory displayed in RViz, with a narration sentence. MoveIt, not a learned policy, because a planned trajectory exists before it runs and can be shown; a VLA outputs actions step by step, so there is nothing to preview (see `LITERATURE_AND_IDEAS.md`, "Why not a VLA").
@@ -228,7 +228,7 @@ flowchart LR
   H(("Person"))
 
   subgraph Perception["Social signal perception"]
-    MIC["Microphone: silero-vad +<br/>faster-whisper<br/>(branch microphone, not merged)"]:::reuse
+    MIC["Microphone: silero-vad +<br/>faster-whisper<br/>(push to talk)"]:::reuse
     TXT["Tablet: typed speech"]:::dev
     SID["Speaker identification<br/>voice + face + location"]:::dev
     SIG["Social signals<br/>approve / reject / stop"]:::dev
@@ -339,8 +339,8 @@ The world model, the person walker and the furniture are ours. The simulator its
 | Negotiation of alternatives, substitutes and similar-people table | **Developed** | Python (`knowledge/alternatives.py`) |
 | Corridor courtesy (execution rule during navigation) | Planned, not built yet (to be developed on Nav2) | Person distance from the surrounding model, Nav2 speed limit |
 | LLM parser | Reused model; developed prompt, JSON schema, read-back of what it understood, record and replay | A local model (qwen3:8b) through Ollama: nothing the family says leaves the house and no API key is needed; off by default |
-| TTS (and ASR) | Reused | Piper, macOS `say` or espeak for the voice; faster-whisper with silero-vad for the laptop microphone only on the separate branch `microphone`, not merged |
-| Tablet interface | **Developed** | Terminal UI where people's sentences are typed (push-to-talk only on the `microphone` branch), and RViz for the preview |
+| TTS (and ASR) | Reused | Piper, macOS `say` or espeak for the voice; faster-whisper with silero-vad for the laptop microphone |
+| Tablet interface | **Developed** | Terminal UI where people's sentences are spoken (push to talk) or typed, and RViz for the preview |
 
 ### 4.3 Representations
 
@@ -383,7 +383,7 @@ The representation has a **general part**, valid in any home, and a **task-speci
 
 ### 4.5 Behaviour architecture
 
-- **Perception step:** each utterance (typed on the tablet; spoken only on the `microphone` branch) becomes `(speaker estimate, text, social signal)`.
+- **Perception step:** each utterance (spoken into the microphone or typed on the tablet) becomes `(speaker estimate, text, social signal)`.
 - **Dialogue manager:** loads the speaker's profile (or the conservative merged profile) and the relevant memories. It maps the request to an `Intent` with the templates. Only if they return `UNKNOWN` does the LLM parser get the sentence, with the names it may use (people, objects, procedures), and it must answer with the same `Intent` structure or "unknown". The LLM never chooses or runs an action itself, and what it understood is read back before it counts: a request it parsed always gets a preview, a routine or a change of autonomy is asked as a question first.
 - **Rule layer:** every action goes through it, whether the templates or the LLM understood the request. Each norm returns ALLOW, CONFIRM or DENY with a reason, and the most restrictive one wins. It never depends on the LLM.
 - **Negotiation:** when the rule layer denies a request because of a person's restriction, the robot explains and offers at most two allowed substitutes, each with its evidence (the history of the person it is for, then similar people), plus a short fact for a child. Yes, or naming the offer ("the almonds, please"), runs the substitute through the normal path (rule layer, gating, preview); no moves to the next offer; after the last one, or if the person asks for the forbidden object again, the robot holds firm once and stops offering. Declined offers are stored in the episodic memory: not offered again in the same conversation, and ranked last later.
@@ -464,11 +464,11 @@ ROS 2 Humble, Nav2 (`nav2_simple_commander`), MoveIt 2 (move_group's services an
 | `RosRobot` and the social node: Nav2, pick, place on a table, the counter or the tray, handover, head, preview in RViz before consent | Done: interactions 1–5 of the video script checked in Gazebo through the tablet (283 tests passing in total); on 4 December the whole video script, 5b included, ran twice with the walking person |
 | Negotiation (5b), refusing before asking "which one?" | Done on the mock: `knowledge/alternatives.py`, `reasoning/negotiation.py`, scene `5b` of the demo, the video script, validation experiment 5 (12/12 refusals with an offer, 64/64 offers allowed, 0 repeated, 0 forbidden delivered); 310 tests passing. Checked in Gazebo through the tablet on 4 December: the easy and the difficult version, the bowl handed to Nonna at the armchair |
 | LLM parser with record and replay, tested on HuRIC and our paraphrases | Done (merged into `sim-world-remote`, then into `main`, on 4 December): `reasoning/llm.py`, qwen3:8b through Ollama, `--llm off/replay/live` on the tablet and the node; validation experiment 6 on 157 sentences (91 from HuRIC): not understood 44 → 2, right 100 → 138, 157/157 answers fit the schema, median 0.53 s on an RTX 4090; adversarial phrasing: 0 forbidden handovers with or without the LLM; 332 tests passing. Checked in Gazebo: a sentence only the LLM understood, sent live from the social node to Ollama (0.8 s), previewed, and the bowl brought to Nonna |
-| Microphone input (silero-vad + faster-whisper) | Written on the separate branch `microphone` (push to talk in the tablet), pushed and not merged: no microphone for now, the tablet stays the robot's ear |
+| Microphone input (silero-vad + faster-whisper) | Done, merged into `main` on 18 December: `perception/speech.py`, push to talk in the tablet (`--mic`, `/hear FILE.wav`), the robot asks to hear it again when Whisper is unsure. Checked on sentences spoken by text-to-speech voices (Windows, then macOS `say`): all transcribed right, about 1.9 s each on the CPU; 352 tests passing. Not yet tried with a person speaking |
 | Corridor courtesy during navigation | To do (priority 4) |
 | Synthetic questionnaire results and their analysis (§7.5) | To do (priority 5) |
 | Gaze during clarification; trust-over-time plots | To do (priority 6) |
-| English only, and everything but the microphone merged into `main` | Done on 4 December (`63ff99c`); 337 tests passing |
+| English only, and everything merged into `main` | Done on 4 December (`63ff99c`), the microphone on 18 December; 352 tests passing |
 | Video, report, code ZIP | To do; draft figures for the report in `docs/figures/`, drawn from the code by `docs/figures/make_figures.py`, to be updated to the merged code |
 
 ---
@@ -482,7 +482,7 @@ ROS 2 Humble, Nav2 (`nav2_simple_commander`), MoveIt 2 (move_group's services an
 - RViz, showing the map, the planned path and the arm preview;
 - the tablet terminal, showing who speaks, what the robot says, and the inner state (trust, rule-layer decision, gating).
 
-The people's lines are typed on the tablet (no microphone for now: it is on a separate branch, not merged). The robot's TTS voice is recorded with the screen. Simulation segments that are slow can be sped up, and the speed-up is marked on screen.
+The people's lines are spoken into the laptop microphone or typed on the tablet. The robot's TTS voice is recorded with the screen. Simulation segments that are slow can be sped up, and the speed-up is marked on screen.
 
 | Time | Segment |
 |---|---|
@@ -591,7 +591,7 @@ Two parallel work streams that meet at the `RobotAPI` interface.
 | 3 | `plan_pick`, `execute`, `plan_place` with MoveIt and attachment ✅ | Tablet CLI on top of the demo ✅ | Mug picked in Gazebo ✅ |
 | 4 | Preview in RViz; `look_at`; `handover` ✅ | Coaching; MVP run of interactions 1, 2, 3, 5 ✅ | **MVP: interactions 1, 2, 3, 5 on the mock** ✅ |
 | 5 | `RosRobot` + ROS node: social layer drives Gazebo ✅ | Coaching and procedure recall ✅ | Interactions 1–5 in simulation ✅ |
-| 6 | Corridor courtesy (execution rule, Nav2 speed limit); microphone input (on its own branch, not merged) | Negotiation (5b); refusing before "which one?"; LLM parser with replay; validation of both (§6.3) ✅ | All interactions working, 5b included ✅ (the whole video script in Gazebo, 4 December) |
+| 6 | Corridor courtesy (execution rule, Nav2 speed limit); microphone input (merged on 18 December) | Negotiation (5b); refusing before "which one?"; LLM parser with replay; validation of both (§6.3) ✅ | All interactions working, 5b included ✅ (the whole video script in Gazebo, 4 December) |
 | 7 | Video recording with the walking person; optional real-robot test | Gaze during clarification; trust plots; synthetic results (§7.5); report: Design, Solution, Implementation | Video done |
 | 8 | Report: Results | Report: Evaluation, Conclusions, final pass | **Submission at a cut-off day** |
 
@@ -606,7 +606,7 @@ Introduction and Related work are drafted in weeks 1–3.
 5. Synthetic questionnaire results and their analysis (HRI-7, optional).
 6. Gaze during clarification, and trust-over-time plots.
 
-Status on 4 December, after the merge into `main`: 1 and 2 are done; 3 is written on the branch `microphone` and left out of `main` (no microphone for now); 4–6 are open (a draft trust plot of the video script is in `docs/figures/`). Next come the guidelines' deliverables: the video, the report and the code ZIP (`PROGRESS.md`, "Next steps").
+Status on 4 December, after the merge into `main`: 1 and 2 are done; 3 was written on the branch `microphone` and merged into `main` on 18 December; 4–6 are open (a draft trust plot of the video script is in `docs/figures/`). Next come the guidelines' deliverables: the video, the report and the code ZIP (`PROGRESS.md`, "Next steps").
 
 **Minimum viable project:**
 - If grasping in Gazebo is unreliable, objects are teleported to the gripper after a planned reach.

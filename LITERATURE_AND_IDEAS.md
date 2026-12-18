@@ -220,7 +220,7 @@ Each line gives what the idea adds, the guideline slides it serves, the effort, 
 
 ### F. Input and output
 
-17. **Speech input.** Push-to-talk on the tablet with silero-vad and faster-whisper on the RTX 4090; typing stays as the fallback. Piper is already supported for the voice (`tablet/voice.py`). Written on 4 December on the branch `microphone`, pushed and not merged: no microphone for now, typing stays the input.
+17. **Speech input.** Push-to-talk on the tablet with silero-vad and faster-whisper on the RTX 4090; typing stays as the fallback. Piper is already supported for the voice (`tablet/voice.py`). Written on 4 December on the branch `microphone`, merged into `main` on 18 December; typing stays the fallback.
     - Slide 12 (modalities); HRI-5 (a local microphone with the simulator, existing models). Effort **S–M**. Paper: Radford 2023.
 
 ### G. Added after reading the course slides (4 December)
@@ -247,7 +247,7 @@ Idea 17 (speech input) also gains weight: HRI-5 asks to connect a local micropho
 
 Negotiation is first because it is the guidelines' own example of a good project and adds a difficult interaction. The LLM keeps the proposal's promise and turns it into a result: it understands more, and the robot is no less safe. Speech and the corridor courtesy add modalities and a behaviour visible in the video. Ideas 3, 5–8, 10–12, 15 and 16 stay open if time is left.
 
-Status on 4 December, after the merge into `main`: 1 and 2 are done; 3 is on the branch `microphone`, left out of `main` (no microphone for now); 4–6 are open (a draft trust plot of the video script is in `docs/figures/`).
+Status on 4 December, after the merge into `main`: 1 and 2 are done; 3 was merged into `main` on 18 December; 4–6 are open (a draft trust plot of the video script is in `docs/figures/`).
 
 ---
 

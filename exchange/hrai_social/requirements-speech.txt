@@ -1,0 +1,4 @@
+# Speech input (hrai_social/perception/speech.py, the tablet's --mic and /hear): optional.
+# Without these packages the tablet works as before, typed.
+faster-whisper>=1.1     # Whisper through CTranslate2; also brings the Silero VAD model and onnxruntime
+sounddevice>=0.4        # the microphone through PortAudio (Windows, macOS; Linux: apt install libportaudio2)
