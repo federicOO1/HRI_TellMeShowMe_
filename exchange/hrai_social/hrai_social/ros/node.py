@@ -14,7 +14,8 @@ it (see hrai_social/ros/robot.py). The scene graph (what the head camera sees, h
 /hri/scene_graph after every line and once a second (hrai_social/ros/scene.py).
 
 Parameters: memory_db (SQLite file, kept between runs; empty: a fresh memory with the family's seeded
-history at each start), reset (put the objects back at start, default true), llm (off, replay or live:
+history at each start), reset (put the objects back at start, default true), perceive_speaker (the robot
+works out who speaks from simulated voice, sound direction and its head camera; default false), llm (off, replay or live:
 the LLM fallback parser of reasoning/llm.py; default $HRAI_LLM, else off). $HRAI_LLM_HOST says where
 Ollama listens: from the simulation's container under Docker Desktop (Windows, Ollama in WSL) it is
 http://host.docker.internal:11434, not 127.0.0.1.
@@ -49,10 +50,12 @@ class SocialNode:
         self.node.declare_parameter("memory_db", "")
         self.node.declare_parameter("reset", True)
         self.node.declare_parameter("llm", os.environ.get("HRAI_LLM", "off"))
+        self.node.declare_parameter("perceive_speaker", False)
         self.robot = RosRobot(build_world(), self.node)
         self.session = TabletSession(robot=self.robot, db=self.node.get_parameter("memory_db").value or ":memory:",
                                      llm=llm_parser.make(self.node.get_parameter("llm").value),
-                                     poses=RosPoses(self.robot), world_path=world_file())
+                                     poses=RosPoses(self.robot), world_path=world_file(),
+                                     perceive_speaker=bool(self.node.get_parameter("perceive_speaker").value))
         self.session.on_heard = self._heard
         self.inbox: deque[str] = deque()
         self._current: int | None = None

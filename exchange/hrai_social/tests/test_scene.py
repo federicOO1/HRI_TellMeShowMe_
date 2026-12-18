@@ -222,3 +222,18 @@ def test_a_memory_proved_wrong_is_dropped(models):
     assert g.nodes["luca"].state == "remembered"
     g = t.update(world, Looking(robot, models, (4.55, -0.75, PERSON_HEIGHT)), turn=3)   # at the empty spot
     assert "luca" not in g.nodes and not g.edges_of("luca")
+
+
+def test_look_toward_a_point_points_the_camera(models):
+    robot = MockRobot(build_world())
+    robot.navigate_to("kitchen_table")
+    robot.look_toward((4.95, 1.0, 1.2))
+    assert MockPoses(robot, models).camera().yaw == pytest.approx(math.pi / 4)
+    assert robot.log[-1] == "look_toward 5.0,1.0,1.2"
+
+
+def test_look_toward_stops_at_the_head_pan_limit(models):
+    robot = MockRobot(build_world())
+    robot.navigate_to("kitchen_table")                    # facing +x
+    robot.look_toward((2.0, 0.1, 1.2))                     # behind the robot
+    assert MockPoses(robot, models).camera().yaw == pytest.approx(1.24)

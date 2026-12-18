@@ -27,7 +27,7 @@ class MockRobot(RobotAPI):
         self.fail_rate = fail_rate
         self._rng = random.Random(seed)
         self._forced_failures = 0
-        self.gaze: str | None = None
+        self.gaze: str | tuple[float, float, float] | None = None   # a name, or a point (look_toward)
         self.spoken: list[tuple[str | None, str]] = []
         self.notifications: list[tuple[str, str]] = []
         self.previews: list[Plan] = []
@@ -130,6 +130,13 @@ class MockRobot(RobotAPI):
             raise UnknownEntityError(f"unknown target '{target}'")
         self.gaze = target
         self.log.append(f"look_at {target}")
+        self._acted()
+        return ActionResult(True)
+
+    def look_toward(self, point: tuple[float, float, float]) -> ActionResult:
+        """Turn the head toward a point (where a sound came from); not part of RobotAPI."""
+        self.gaze = tuple(point)
+        self.log.append("look_toward " + ",".join(f"{v:.1f}" for v in point))
         self._acted()
         return ActionResult(True)
 

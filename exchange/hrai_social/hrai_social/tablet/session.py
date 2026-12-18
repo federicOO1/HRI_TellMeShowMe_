@@ -25,6 +25,8 @@ over ROS (`python -m hrai_social.tablet --robot ros`, hrai_social/ros/tablet.py)
 """
 from __future__ import annotations
 
+import math
+import random
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -34,6 +36,8 @@ from pathlib import Path
 from hrai_social.knowledge import RuleLayer
 from hrai_social.memory import Memory
 from hrai_social.perception import Evidence, SpeakerEstimate, SpeakerIdentifier
+from hrai_social.perception.hearing import (describe, direction_evidence, face_evidence, head_target,
+                                            measure_bearing, voice_evidence)
 from hrai_social.reasoning import DialogueManager, State
 from hrai_social.reasoning.llm import LLMParser
 from hrai_social.robot_api import MockRobot, RobotAPI
@@ -89,7 +93,8 @@ class TabletSession:
     live = False   # whether the robot speaks while a line is handled (see ros/tablet.py)
 
     def __init__(self, robot: str | RobotAPI = "mock", db: str | Path = ":memory:", history: bool = True,
-                 llm: LLMParser | None = None, poses: PoseSource | None = None, world_path: Path | None = None):
+                 llm: LLMParser | None = None, poses: PoseSource | None = None, world_path: Path | None = None,
+                 perceive_speaker: bool = False, seed: int = 0):
         self.robot_kind = robot if isinstance(robot, str) else type(robot).__name__
         self.llm = llm   # None: templates only (reasoning/llm.py)
         self._backend = None if isinstance(robot, str) else robot
@@ -110,6 +115,11 @@ class TabletSession:
         self._models = load_world(path) if path.exists() else None
         self.scene: SceneTracker | None = None
         self.turn = 0
+        # perceive_speaker: the declared speaker is hidden truth; the robot estimates it from simulated
+        # voice, sound direction and its head camera (perception/hearing.py). Off: it is told.
+        self.perceive_speaker = perceive_speaker
+        self._rng = random.Random(seed)
+        self._voice_only_said = False
         if self._backend is not None:
             self.robot = self._backend   # already in its world; the node starts and resets it
             self._new_dialogue()
@@ -157,16 +167,20 @@ class TabletSession:
 
     def _utterance(self, text: str, speaker: str) -> TurnRecord:
         who: str | SpeakerEstimate = speaker
-        if self.unsure is not None:
+        heard: list[str] = []
+        if self.perceive_speaker:
+            who, heard = self._perceive(speaker, self.unsure)
+        elif self.unsure is not None:
             who = self.ids.identify([Evidence("voice", {u: 0.5 for u in self.unsure})])
         pointing, self.pointing, self.unsure = self.pointing, None, None
-        label = speaker if isinstance(who, str) else "uncertain"
+        label = speaker if isinstance(who, str) else (
+            (who.user_id or "uncertain") if self.perceive_speaker else "uncertain")
         if self.on_heard is not None:
             self.on_heard(self._stamp(TurnRecord("utterance", text, utterance=text, pointing=pointing,
                                                  speaker=label, state="acting")))
         reply = self.dialogue.hear(text, who, pointing)
         rec = TurnRecord("utterance", text, utterance=text, pointing=pointing, speaker=label,
-                         said=reply.said, state=reply.state.value, events=reply.events)
+                         said=reply.said, state=reply.state.value, events=heard + reply.events)
         if reply.state is State.WAIT_CONSENT and self.dialogue.preview.pending is not None:
             plan = self.dialogue.preview.pending.plan
             rec.preview = {"action": plan.kind.value, "object": plan.obj, "grasp":
@@ -270,6 +284,37 @@ class TabletSession:
 
     def close(self) -> None:
         self.memory.close()
+
+    def _perceive(self, speaker: str, unclear: tuple[str, ...] | None) -> tuple[SpeakerEstimate, list[str]]:
+        """Estimate who speaks from the simulated cues; the true speaker only shapes the cues."""
+        users = list(self.memory.profiles.users)
+        voice = voice_evidence(speaker, users, self._rng, unclear)
+        poses = self.poses
+        if poses is None and isinstance(self.robot, MockRobot) and self._models is not None:
+            poses = MockPoses(self.robot, self._models)
+        if poses is None or self.scene is None:
+            est = self.ids.identify([voice])
+            lines = [describe(voice, None, None, None, est)]
+            if not self._voice_only_said:
+                self._voice_only_said = True
+                lines.append("heard: no home.world, voice only")
+            return est, lines
+        pos = poses.positions()
+        people = {u: pos[u] for u in users if u in pos}
+        if speaker not in people or "robot" not in pos:      # no position to hear the sound from
+            est = self.ids.identify([voice])
+            return est, [describe(voice, None, None, None, est).replace("heard: ", "heard: sound: speaker not located · ", 1)]
+        robot = pos["robot"]
+        heading = poses.camera().yaw                     # where the head looked when the sound came
+        bearing = measure_bearing(robot, people[speaker], self._rng)
+        direction = direction_evidence(robot, bearing, people)
+        turn = getattr(self.robot, "look_toward", None)
+        if turn is not None:
+            turn(head_target(robot, bearing))
+        face = face_evidence(poses.camera(), people, self.scene.walls)
+        est = self.ids.identify([voice, direction] + ([face] if face is not None else []))
+        rel = (bearing - heading + math.pi) % (2 * math.pi) - math.pi
+        return est, [describe(voice, rel, direction, face, est)]
 
     def scene_graph(self) -> SceneGraph | None:
         """The scene graph after the last turn (None without home.world)."""

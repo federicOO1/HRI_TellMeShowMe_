@@ -292,3 +292,61 @@ def test_sightings_during_a_turn_carry_that_turn():
     s.handle("Bring me my mug")                       # turn 1: drives to the table, looks at the objects
     knife = s.scene_graph().nodes["knife"]
     assert knife.last_seen.endswith("turn 1")
+
+
+# --- the speaker perceived instead of declared (--perceive-speaker) -----------------------------
+
+def test_perceived_speaker_from_another_room():
+    s = TabletSession(history=False, perceive_speaker=True)
+    s.handle("/as luca")
+    s.handle("Give me the bowl")                                   # the robot goes to the table
+    rec = s.handle("@nonna Bring me my mug")                       # Nonna speaks from the armchair
+    assert rec.speaker == "nonna" and rec.events[0].startswith("heard: voice nonna")
+    assert "face" not in rec.events[0]                             # the wall: nobody in view
+
+
+def test_perceived_uncertainty_when_together():
+    s = TabletSession(history=False, perceive_speaker=True)
+    for line in ["/move luca armchair", "/unsure"]:
+        s.handle(line)
+    rec = s.handle("Bring me the knife")
+    assert rec.speaker == "uncertain" and "uncertain: " in rec.events[0]
+    assert s.world.holding != "knife"                              # the stricter profile applies
+
+
+def test_perception_is_repeatable():
+    lines = ["Bring me my mug", "@luca Give me the bowl"]
+
+    def heard():
+        s = TabletSession(history=False, perceive_speaker=True)
+        return [s.handle(line).events[0] for line in lines]
+    assert heard() == heard()
+
+
+def test_perception_without_world_file(monkeypatch, tmp_path):
+    monkeypatch.setattr("hrai_social.tablet.session.default_world_path", lambda: tmp_path / "none.world")
+    rec = TabletSession(history=False, perceive_speaker=True).handle("Bring me my mug")
+    assert rec.speaker == "nonna" and "heard: no home.world, voice only" in rec.events
+
+
+def test_perceive_speaker_flag(tmp_path, capsys):
+    script = tmp_path / "s.txt"
+    script.write_text("Bring me my mug\n")
+    main(["--script", str(script), "--voice", "off", "--no-log", "--no-color", "--perceive-speaker"])
+    assert "heard: voice nonna" in capsys.readouterr().out
+
+
+def test_perceived_speaker_not_located_falls_back_to_voice():
+    from hrai_social.scene.poses import MockPoses
+
+    s = TabletSession(history=False, perceive_speaker=True)
+
+    class NoLuca:
+        def camera(self):
+            return MockPoses(s.robot, s._models).camera()
+
+        def positions(self):
+            return {k: v for k, v in MockPoses(s.robot, s._models).positions().items() if k != "luca"}
+    s.poses = NoLuca()
+    rec = s.handle("@luca Give me the bowl")
+    assert rec.speaker == "luca" and "speaker not located" in rec.events[0]

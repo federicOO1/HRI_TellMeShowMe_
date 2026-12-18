@@ -70,6 +70,15 @@ perception the simulation does not have:
 | `/graph [FILE.png]` | The scene graph: what the robot sees now and remembers (and a 3D figure) |
 | `/reset`, `/voice on/off`, `/help`, `/quit` | |
 
+With `--perceive-speaker` the robot is no longer told who speaks: `/as` and `@name` set the hidden truth,
+and the robot works out the speaker from three simulated cues (`perception/hearing.py`): the voice (the
+true speaker about 0.85; `/unsure` makes it unclear), the sound's direction (true bearing ± 15°, everyone
+within 25° counts) and its head camera after turning toward the sound (walls block). The fusion is
+`perception/speaker_id.py`; the inner view starts each turn with a line such as
+`heard: voice nonna 0.85 · sound from 145° right → nonna → nonna (0.89)`. On the simulated robot it is the
+social node's parameter `perceive_speaker`. There the positions come from Gazebo, and `/move` does not
+move a person's model, so a scene built with `/move` (Luca beside Nonna) works with the mock robot only.
+
 Options: `--voice auto|say|piper|espeak|off` (auto: Piper if `$PIPER_MODEL` is set, else
 macOS `say`, else espeak), `--db FILE` to keep the memory between sessions, `--log DIR`
 (default `runs/latest`: `turns.jsonl` with every turn, `memory_snapshot.json` at the end),

@@ -412,6 +412,17 @@ class RosRobot(RobotAPI):
         self._log(f"look_at {target}")
         return ActionResult(True)
 
+    def look_toward(self, point: tuple[float, float, float]) -> ActionResult:
+        """Turn the head toward a point (where a sound came from) and wait until it is there, so the head
+        camera read from the joints is the turned one (perception/hearing.py). Not part of RobotAPI."""
+        head = self.man.links.get(HEAD_LINK)
+        if head is None or "tiago" not in self.man.gz:
+            return ActionResult(False, "cannot turn the head yet")
+        self._gazing = self.head.look_at(self.man.gz["tiago"], head.position, tuple(point))
+        self._head_to(self._gazing)
+        self._log("look_toward " + ",".join(f"{v:.1f}" for v in point))
+        return ActionResult(True)
+
     def _look_and_wait(self, target: str) -> tuple[float, float] | None:
         """Look at `target` before planning an arm motion, and wait until the head is there: the head is in
         the planning scene. Planned first and looked after, the head tilted down into the arm's way: at the

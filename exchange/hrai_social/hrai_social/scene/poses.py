@@ -20,6 +20,7 @@ PERSON_HEIGHT = 1.0   # m above a person's model position: the point the camera 
 HELD_HEIGHT = 1.0     # m, an object in the gripper or in a person's hand
 IN_CONTAINER = 0.05   # m above the container's position
 HOME_RADIUS = 1.5     # m, a model this close to a place's model is still where the world file put it
+PAN_LIMIT = 1.24      # rad, TIAGo's head_1_joint (simulation/targets.py): the head cannot look behind
 BESIDE = 0.6          # m, a person moved to a place stands this far from it, towards its approach pose
 
 
@@ -97,6 +98,10 @@ class MockPoses:
         target = self.robot.gaze
         if target is None:
             return Camera(eye, yaw, self.tilt)
+        if isinstance(target, tuple):          # look_toward a point, as far as the head can turn
+            cam = Camera.looking_at(eye, target)
+            pan = (cam.yaw - yaw + math.pi) % (2 * math.pi) - math.pi
+            return Camera(eye, yaw + max(-PAN_LIMIT, min(PAN_LIMIT, pan)), cam.pitch)
         if target in self.world.people:
             px, py, pz = self._person(target)
             point = (px, py, pz + PERSON_HEIGHT)

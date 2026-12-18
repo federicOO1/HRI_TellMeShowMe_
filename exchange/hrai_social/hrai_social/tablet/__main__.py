@@ -228,6 +228,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--mic", nargs="?", const="auto", default=None, metavar="SOURCE",
                    help="speak instead of typing: Enter on an empty line listens "
                         "(SOURCE: auto, sounddevice or parec[:DEVICE]; default auto)")
+    p.add_argument("--perceive-speaker", action="store_true",
+                   help="the robot works out who speaks (simulated voice, sound direction, head camera) "
+                        "instead of being told; mock robot only (on ROS: the node's perceive_speaker)")
     a = p.parse_args(argv)
     color = not a.no_color and sys.stdout.isatty()
 
@@ -244,11 +247,14 @@ def main(argv: list[str] | None = None) -> None:
             print("--db is ignored with --robot ros: the memory is the social node's (parameter memory_db)")
         if a.llm is not None:
             print("--llm is ignored with --robot ros: set the social node's parameter llm")
+        if a.perceive_speaker:
+            print("--perceive-speaker is ignored with --robot ros: set the social node's parameter perceive_speaker")
         session = RemoteSession()
         print("waiting for the social node (ros2 run hrai_social social_node)...", flush=True)
         session.wait_for_node()
     else:
-        session = TabletSession(robot=a.robot, db=a.db, llm=llm_parser.make(a.llm))
+        session = TabletSession(robot=a.robot, db=a.db, llm=llm_parser.make(a.llm),
+                                perceive_speaker=a.perceive_speaker)
     voice = Voice(a.voice)
     ears = Ears(a.mic or "auto")
     console = Console(session, a.view, voice, None if a.no_log else Path(a.log), color, ears=ears)
