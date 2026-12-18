@@ -244,3 +244,51 @@ def test_live_words_are_shown_and_spoken_once(tmp_path):
 def test_unsaid_keeps_what_was_not_shown():
     assert unsaid(["a", "b", "a", "c"], ["a", "c"]) == ["b", "a"]
     assert unsaid(["a"], []) == ["a"]
+
+
+# --- the scene graph (/graph) -------------------------------------------------------------------
+
+def test_graph_command_follows_the_robot():
+    s = TabletSession(history=False)
+    assert any("kitchen" in line for line in s.handle("/graph").output)
+    s.handle("Bring me my mug")                      # the robot drives to the table
+    assert any("blue_mug" in line and "seen" in line for line in s.handle("/graph").output)
+
+
+def test_graph_after_reset_forgets_the_old_world():
+    s = TabletSession(history=False)
+    s.handle("Bring me my mug")
+    s.handle("/reset")
+    assert not any("remembered" in line for line in s.handle("/graph").output)
+
+
+def test_graph_figure_from_the_tablet(tmp_path):
+    s = TabletSession(history=False)
+    out = s.handle(f"/graph {tmp_path / 'g.png'}").output
+    assert out[-1] == f"figure: {tmp_path / 'g.png'}" and (tmp_path / "g.png").exists()
+
+
+def test_graph_without_world_file(monkeypatch, tmp_path):
+    monkeypatch.setattr("hrai_social.tablet.session.default_world_path", lambda: tmp_path / "none.world")
+    s = TabletSession(history=False)
+    assert s.handle("Bring me my mug").said                     # the tablet still works
+    assert s.handle("/graph").output == ["scene graph unavailable: no home.world"]
+
+
+def test_graph_after_handover_to_a_moved_person():
+    s = TabletSession(history=False)
+    for line in ["/move luca armchair", "/as luca", "Bring me the bowl"]:
+        s.handle(line)
+    assert s.world.objects["bowl"].location == "luca"
+    g = s.scene_graph()
+    from hrai_social.scene import Edge
+    assert g.nodes["luca"].state == "seen" and Edge("luca", "near", "armchair") in g.edges
+    assert g.nodes["bowl"].state == "seen" and Edge("bowl", "held_by", "luca") in g.edges
+    assert g.nodes["red_mug"].state == "remembered"           # passed at the table during the turn
+
+
+def test_sightings_during_a_turn_carry_that_turn():
+    s = TabletSession(history=False)
+    s.handle("Bring me my mug")                       # turn 1: drives to the table, looks at the objects
+    knife = s.scene_graph().nodes["knife"]
+    assert knife.last_seen.endswith("turn 1")

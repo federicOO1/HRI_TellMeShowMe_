@@ -10,7 +10,8 @@ next) with RosRobot instead of the mock. It reads the lines typed on the tablet,
     /as luca   /move luca armchair   /where   /who   /memory nonna   /reset (objects back in Gazebo)
 and answers with the turn's record (what the robot said, its inner state). The messages are in
 hrai_social/ros/tablet.py. RosRobot publishes the preview for RViz and each sentence as the robot says
-it (see hrai_social/ros/robot.py).
+it (see hrai_social/ros/robot.py). The scene graph (what the head camera sees, hrai_social/scene/) goes to
+/hri/scene_graph after every line and once a second (hrai_social/ros/scene.py).
 
 Parameters: memory_db (SQLite file, kept between runs; empty: a fresh memory with the family's seeded
 history at each start), reset (put the objects back at start, default true), llm (off, replay or live:
@@ -33,9 +34,13 @@ from std_msgs.msg import String
 
 from hrai_social.reasoning import llm as llm_parser
 from hrai_social.ros.robot import RosRobot
+from hrai_social.ros.scene import SCENE_GRAPH, RosPoses, to_markers
 from hrai_social.ros.tablet import REPLY, STATE, UTTERANCE, heard, read_request, reply, state_qos
 from hrai_social.scenario import build_world
+from hrai_social.scene.render import marker_specs
 from hrai_social.tablet.session import TabletSession, TurnRecord
+from simulation.manipulation import world_file
+from visualization_msgs.msg import MarkerArray
 
 
 class SocialNode:
@@ -46,13 +51,16 @@ class SocialNode:
         self.node.declare_parameter("llm", os.environ.get("HRAI_LLM", "off"))
         self.robot = RosRobot(build_world(), self.node)
         self.session = TabletSession(robot=self.robot, db=self.node.get_parameter("memory_db").value or ":memory:",
-                                     llm=llm_parser.make(self.node.get_parameter("llm").value))
+                                     llm=llm_parser.make(self.node.get_parameter("llm").value),
+                                     poses=RosPoses(self.robot), world_path=world_file())
         self.session.on_heard = self._heard
         self.inbox: deque[str] = deque()
         self._current: int | None = None
         self.node.create_subscription(String, UTTERANCE, lambda m: self.inbox.append(m.data), 10)
         self._reply = self.node.create_publisher(String, REPLY, 10)
         self._state = self.node.create_publisher(String, STATE, state_qos())
+        self._scene = self.node.create_publisher(MarkerArray, SCENE_GRAPH, 10)
+        self.node.create_timer(1.0, self._publish_scene)   # also during motions: the manipulator spins the node
 
     def run(self) -> None:
         log = self.node.get_logger()
@@ -76,6 +84,7 @@ class SocialNode:
             rec = TurnRecord("command", line, output=[f"error: {err!r}"], events=[f"error: {err!r}"])
         self._reply.publish(String(data=reply(self._current, rec, self.session.state())))
         self._publish_state()
+        self._publish_scene()
         self._current = None
 
     def _heard(self, rec: TurnRecord) -> None:
@@ -83,6 +92,17 @@ class SocialNode:
 
     def _publish_state(self) -> None:
         self._state.publish(String(data=json.dumps(self.session.state())))
+
+    def _publish_scene(self) -> None:
+        """The graph as the head camera sees it now (the timer refreshes it between lines too)."""
+        if self.session.scene is None:
+            return
+        try:
+            self.session.update_scene()
+            graph = self.session.scene.graph
+            self._scene.publish(to_markers(marker_specs(graph), self.node.get_clock().now().to_msg()))
+        except Exception as err:  # the graph is a view: never let it stop the node
+            self.node.get_logger().warn(f"scene graph: {err!r}", throttle_duration_sec=10.0)
 
 
 def main(args=None) -> None:

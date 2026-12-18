@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import random
+from collections.abc import Callable
 
 from hrai_social.models import (
     GRIPPER,
@@ -31,6 +32,7 @@ class MockRobot(RobotAPI):
         self.notifications: list[tuple[str, str]] = []
         self.previews: list[Plan] = []
         self.log: list[str] = []
+        self.after_action: Callable[[], None] | None = None   # e.g. the scene graph looking again
 
     @property
     def world(self) -> WorldState:
@@ -42,7 +44,9 @@ class MockRobot(RobotAPI):
     def navigate_to(self, destination: str) -> ActionResult:
         place = self._resolve_place(destination)
         self._world.robot_place = place
+        self.gaze = None   # after a drive the head looks ahead again (the scene graph's camera)
         self.log.append(f"navigate_to {place}")
+        self._acted()
         return ActionResult(True, f"arrived at {place}")
 
     def plan_pick(self, obj: str, grasp: GraspType | None = None) -> Plan:
@@ -101,6 +105,7 @@ class MockRobot(RobotAPI):
         else:
             raise PlanningError(f"cannot execute plan of kind {plan.kind.value}")
         self.log.append(f"execute {plan.kind.value} {plan.obj}")
+        self._acted()
         return ActionResult(True, plan.description)
 
     def handover(self, person: str) -> ActionResult:
@@ -117,6 +122,7 @@ class MockRobot(RobotAPI):
         self._world.obj(held).location = person
         self._world.holding = None
         self.log.append(f"handover {held} to {person}")
+        self._acted()
         return ActionResult(True, f"handed the {held} to {person}")
 
     def look_at(self, target: str) -> ActionResult:
@@ -124,6 +130,7 @@ class MockRobot(RobotAPI):
             raise UnknownEntityError(f"unknown target '{target}'")
         self.gaze = target
         self.log.append(f"look_at {target}")
+        self._acted()
         return ActionResult(True)
 
     def say(self, text: str, to: str | None = None) -> None:
@@ -136,6 +143,10 @@ class MockRobot(RobotAPI):
         self.notifications.append((person, message))
         self.log.append(f"notify[{person}] {message}")
         return ActionResult(True, f"notified {person}")
+
+    def _acted(self) -> None:
+        if self.after_action is not None:
+            self.after_action()
 
     def _resolve_place(self, destination: str) -> str:
         if destination in self._world.places:

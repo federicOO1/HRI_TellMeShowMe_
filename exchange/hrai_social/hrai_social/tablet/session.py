@@ -12,6 +12,7 @@ controls that stand in for perception: who is speaking, what they point at, the 
     /time 16:30                     set the clock (family rules depend on it)
     /move luca armchair             a person moves (bystanders, who is near whom)
     /where  /who  /memory nonna     show the world, the people, what the robot knows
+    /graph [FILE.png]               the scene graph: what the robot sees and remembers
     /hear FILE.wav                  the current speaker says what the recording says
     (Enter on an empty line)        with --mic: listen to the microphone; "@luca" alone: Luca
     /voice on|off   /reset   /help   /quit
@@ -38,6 +39,9 @@ from hrai_social.reasoning.llm import LLMParser
 from hrai_social.robot_api import MockRobot, RobotAPI
 from hrai_social.scenario import (LUCA, NONNA, build_alternatives, build_history, build_norms,
                                   build_users, build_world)
+from hrai_social.scene import SceneGraph, SceneTracker, default_world_path, load_world
+from hrai_social.scene.poses import MockPoses, PoseSource
+from hrai_social.scene.render import draw, graph_lines
 
 
 @dataclass
@@ -85,7 +89,7 @@ class TabletSession:
     live = False   # whether the robot speaks while a line is handled (see ros/tablet.py)
 
     def __init__(self, robot: str | RobotAPI = "mock", db: str | Path = ":memory:", history: bool = True,
-                 llm: LLMParser | None = None):
+                 llm: LLMParser | None = None, poses: PoseSource | None = None, world_path: Path | None = None):
         self.robot_kind = robot if isinstance(robot, str) else type(robot).__name__
         self.llm = llm   # None: templates only (reasoning/llm.py)
         self._backend = None if isinstance(robot, str) else robot
@@ -99,6 +103,13 @@ class TabletSession:
         self.pointing: str | None = None
         self.unsure: tuple[str, ...] | None = None
         self.on_heard: Callable[[TurnRecord], None] | None = None
+        # The scene graph (hrai_social/scene/): what the head camera sees, from ground-truth poses.
+        # `poses`: where things are (the social node gives Gazebo's); None: the mock robot's.
+        self.poses = poses
+        path = Path(world_path) if world_path is not None else default_world_path()
+        self._models = load_world(path) if path.exists() else None
+        self.scene: SceneTracker | None = None
+        self.turn = 0
         if self._backend is not None:
             self.robot = self._backend   # already in its world; the node starts and resets it
             self._new_dialogue()
@@ -121,6 +132,10 @@ class TabletSession:
         self.dialogue = DialogueManager(self.robot, self.memory, self.rules,
                                         alternatives=build_alternatives(), llm=self.llm)
         self.ids = SpeakerIdentifier(self.memory.profiles.users)
+        self.scene = SceneTracker(self._models) if self._models is not None else None
+        if self.scene is not None and isinstance(self.robot, MockRobot):
+            # the graph looks again after every robot action, during the turn being handled
+            self.robot.after_action = lambda: self.update_scene(self.turn + 1)
 
     @property
     def world(self):
@@ -219,6 +234,15 @@ class TabletSession:
                 out.append(f"episode \"{e['utterance']}\" -> {e['action']} {e['object']}: {e['outcome']}")
             out.append(f"procedures owned: {snap.get('procedures_owned')}")
             rec.world["snapshot"] = snap
+        elif cmd == "graph":
+            graph = self.scene_graph()
+            if graph is None:
+                out.append("scene graph unavailable: no home.world")
+            else:
+                out.extend(graph_lines(graph))
+                if args:
+                    draw(graph, args[0])
+                    out.append(f"figure: {args[0]}")
         elif cmd == "reset":
             ok = self.reset_world()
             out.append("world reset (memory kept)" if ok else
@@ -247,9 +271,29 @@ class TabletSession:
     def close(self) -> None:
         self.memory.close()
 
+    def scene_graph(self) -> SceneGraph | None:
+        """The scene graph after the last turn (None without home.world)."""
+        if self.scene is None:
+            return None
+        if not self.scene.graph.nodes:
+            self.update_scene()
+        return self.scene.graph
+
+    def update_scene(self, turn: int | None = None) -> None:
+        """Look again; `turn`: the turn the sightings belong to (default: the last one handled)."""
+        if self.scene is None:
+            return
+        poses = self.poses
+        if poses is None and isinstance(self.robot, MockRobot):
+            poses = MockPoses(self.robot, self._models)
+        if poses is not None:
+            self.scene.update(self.world, poses, self.turn if turn is None else turn)
+
     # --- helpers --------------------------------------------------------------------------
 
     def _stamp(self, rec: TurnRecord) -> TurnRecord:
+        self.turn += 1
+        self.update_scene()
         rec.trust = {uid: round(u.trust, 3) for uid, u in self.memory.profiles.users.items()}
         rec.clock = self.world.clock.strftime("%H:%M")
         rec.world.update({

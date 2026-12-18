@@ -10,6 +10,7 @@ Social layer of the "Tell Me, Show Me" TIAGo home assistant. Pure Python core (n
 | `reasoning/` | Dialogue manager: intents, reference resolution, clarification, refusal, negotiation, routines; LLM fallback parser (`llm.py`, Ollama) |
 | `scenario.py` | Nonna Rosa, Luca, the flat of `home.world`, family norms, past episodes |
 | `robot_api/` | `RobotAPI` interface and `MockRobot` backend |
+| `scene/` | Scene graph (version A): what the head camera sees of `home.world` (field of view, range, walls) from ground-truth poses, rooms → places → objects and people, seen or remembered; `/graph`, a 3D figure, RViz `/hri/scene_graph` (from `ros/scene.py`) |
 | `perception/` | Speaker identification (voice + face + location), social signals (approve / reject / stop), speech input (`speech.py`: Silero VAD + faster-whisper) |
 | `knowledge/` | Object knowledge and derivations, risk, general and family norms, `RuleLayer` |
 | `memory/` | SQLite: user profiles with trust log, episodes, taught procedures, snapshots |
@@ -66,6 +67,7 @@ perception the simulation does not have:
 | `/time 16:30` | Set the clock (the tea-time rule depends on it) |
 | `/move luca armchair` | A person moves |
 | `/where`, `/who`, `/memory nonna` | World, people, what the robot knows about someone |
+| `/graph [FILE.png]` | The scene graph: what the robot sees now and remembers (and a 3D figure) |
 | `/reset`, `/voice on/off`, `/help`, `/quit` | |
 
 Options: `--voice auto|say|piper|espeak|off` (auto: Piper if `$PIPER_MODEL` is set, else
