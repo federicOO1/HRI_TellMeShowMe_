@@ -7,7 +7,7 @@ import pytest
 from hrai_social.robot_api import MockRobot
 from hrai_social.scenario import build_history, build_world
 from hrai_social.tablet import Style, TabletSession, Voice, inner_view, tablet_view
-from hrai_social.tablet.__main__ import Console, follow_inner, main, unsaid
+from hrai_social.tablet.__main__ import Console, follow_inner, main, typed, unsaid
 
 NAMES = {"nonna": "Nonna", "luca": "Luca"}
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "video_demo.txt"
@@ -366,3 +366,11 @@ def test_move_also_moves_the_person_in_the_simulator():
     s.handle("/move luca armchair")
     (person, point), = robot.moved
     assert person == "luca" and abs(((point[0] + 2.2) ** 2 + (point[1] - 2.1) ** 2) ** 0.5 - 0.6) < 1e-9
+
+
+def test_typed_drops_half_a_letter():
+    # "ò" typed and deleted in a terminal without iutf8: its first byte stays, read as a lone surrogate
+    raw = b"\xc3@luca Give me the bowl".decode("utf-8", "surrogateescape")
+    assert typed(raw) == "@luca Give me the bowl"
+    assert typed("Però") == "Però"
+    typed(raw).encode("utf-8")                   # what ROS does with it: no UnicodeEncodeError

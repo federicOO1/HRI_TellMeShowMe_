@@ -64,6 +64,13 @@ class Ears:
         return self.listener.listen(source)
 
 
+def typed(line: str) -> str:
+    """A typed line without what is not text. A terminal that edits bytes, not letters (the container's,
+    without iutf8), leaves half an "ò" after Backspace; Python reads it as a lone surrogate, which ROS
+    cannot send: the tablet crashed on it."""
+    return "".join(c for c in line if not "\ud800" <= c <= "\udfff")
+
+
 def unsaid(said: list[str], shown: list[str]) -> list[str]:
     """The sentences of a turn not shown yet (a remote robot's are shown as it says them)."""
     rest = list(said)
@@ -285,9 +292,13 @@ def main(argv: list[str] | None = None) -> None:
                     voice.wait()
                     wall.sleep(a.pace)
         else:
+            try:
+                import readline  # noqa: F401  input() then edits letters: Backspace removes a whole "ò"
+            except ImportError:
+                pass
             while True:
                 try:
-                    line = input(console.prompt())
+                    line = typed(input(console.prompt()))
                 except EOFError:
                     break
                 talk = re.fullmatch(r"\s*(?:@(\w+))?\s*", line) if mic else None
