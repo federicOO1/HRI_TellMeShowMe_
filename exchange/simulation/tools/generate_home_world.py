@@ -17,9 +17,11 @@ Layout (metres, world frame; TIAGo spawns at the origin, in the living room, fac
      -3                           2                                 8   x
 
 Everything is made of simple shapes, so the world needs no external models.
-The only moving element is `walking_person`, a kinematic model moved by the
+The only element that moves by itself is `walking_person`, a kinematic model moved by the
 person_walker node (exchange/simulation/simulation/person_walker.py) via
-/set_entity_state, so that the base laser sees it and Nav2 must avoid it.
+/set_entity_state, so that the base laser sees it and Nav2 must avoid it. Nonna and Luca
+are kinematic too: the tablet's /move puts them elsewhere the same way, and Gazebo's window
+does not redraw a static model that was moved.
 """
 from __future__ import annotations
 
@@ -184,8 +186,8 @@ def people():
     return [
         # Nonna sits in front of the armchair (shorter model). Luca stands at the south side
         # of the table, within handover distance of the robot's table pose.
-        person_model("nonna", (-2.2, 1.45), (0.5, 0.2, 0.5), height=1.25),
-        person_model("luca", (4.55, -0.75), (0.2, 0.6, 0.3), height=1.35),
+        person_model("nonna", (-2.2, 1.45), (0.5, 0.2, 0.5), height=1.25, kinematic=True),
+        person_model("luca", (4.55, -0.75), (0.2, 0.6, 0.3), height=1.35, kinematic=True),
         # Walks back and forth across the living room, between the dock and the door.
         person_model("walking_person", (1.0, -2.2), (0.3, 0.3, 0.3), kinematic=True),
     ]
