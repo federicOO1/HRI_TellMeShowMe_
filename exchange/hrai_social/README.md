@@ -76,8 +76,8 @@ true speaker about 0.85; `/unsure` makes it unclear), the sound's direction (tru
 within 25° counts) and its head camera after turning toward the sound (walls block). The fusion is
 `perception/speaker_id.py`; the inner view starts each turn with a line such as
 `heard: voice nonna 0.85 · sound from 145° right → nonna → nonna (0.89)`. On the simulated robot it is the
-social node's parameter `perceive_speaker`. There the positions come from Gazebo, and `/move` does not
-move a person's model, so a scene built with `/move` (Luca beside Nonna) works with the mock robot only.
+social node's parameter `perceive_speaker`. There the positions come from Gazebo: `/move` also moves the person's
+model there (0.6 m from the place, on the robot's side), and `/reset` puts the people back.
 
 Options: `--voice auto|say|piper|espeak|off` (auto: Piper if `$PIPER_MODEL` is set, else
 macOS `say`, else espeak), `--db FILE` to keep the memory between sessions, `--log DIR`

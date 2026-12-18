@@ -44,7 +44,7 @@ from hrai_social.robot_api import MockRobot, RobotAPI
 from hrai_social.scenario import (LUCA, NONNA, build_alternatives, build_history, build_norms,
                                   build_users, build_world)
 from hrai_social.scene import SceneGraph, SceneTracker, default_world_path, load_world
-from hrai_social.scene.poses import MockPoses, PoseSource
+from hrai_social.scene.poses import MockPoses, PoseSource, person_spot
 from hrai_social.scene.render import draw, graph_lines
 
 
@@ -230,6 +230,9 @@ class TabletSession:
             if uid and args[1] in self.world.places:
                 self.world.people[uid] = args[1]
                 out.append(f"{self._name(uid)} is now at the {args[1].replace('_', ' ')}")
+                move = getattr(self.robot, "move_person", None)   # the simulator moves the person's model too
+                if move is not None and self._models is not None:
+                    move(uid, person_spot(self.world, self._models, args[1]))
             else:
                 out.append(f"use /move <person> <place>; places: {', '.join(self.world.places)}")
         elif cmd == "where":

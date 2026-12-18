@@ -350,3 +350,19 @@ def test_perceived_speaker_not_located_falls_back_to_voice():
     s.poses = NoLuca()
     rec = s.handle("@luca Give me the bowl")
     assert rec.speaker == "luca" and "speaker not located" in rec.events[0]
+
+
+def test_move_also_moves_the_person_in_the_simulator():
+    class Moving(MockRobot):
+        def __init__(self, world):
+            super().__init__(world)
+            self.moved = []
+
+        def move_person(self, person, point):
+            self.moved.append((person, point))
+
+    robot = Moving(build_world())
+    s = TabletSession(robot=robot, history=False)
+    s.handle("/move luca armchair")
+    (person, point), = robot.moved
+    assert person == "luca" and abs(((point[0] + 2.2) ** 2 + (point[1] - 2.1) ** 2) ** 0.5 - 0.6) < 1e-9

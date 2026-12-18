@@ -24,6 +24,19 @@ PAN_LIMIT = 1.24      # rad, TIAGo's head_1_joint (simulation/targets.py): the h
 BESIDE = 0.6          # m, a person moved to a place stands this far from it, towards its approach pose
 
 
+def person_spot(world: WorldState, models: dict[str, Model], place: str) -> Vec3:
+    """Where a person moved to a place stands (/move): next to it, on the side the robot comes from, not
+    on the approach pose where the robot itself stands. The tablet moves the person's model there in Gazebo."""
+    if place in models:
+        px, py = models[place].position[:2]
+    else:
+        px, py, _ = world.places[place].pose or (0.0, 0.0, 0.0)
+    ax, ay, _ = world.places[place].pose or (px + 1.0, py, 0.0)
+    d = math.hypot(ax - px, ay - py)
+    ux, uy = ((ax - px) / d, (ay - py) / d) if d > 1e-6 else (1.0, 0.0)
+    return (px + BESIDE * ux, py + BESIDE * uy, 0.0)
+
+
 class PoseSource(Protocol):
     def camera(self) -> Camera: ...
 
@@ -62,13 +75,7 @@ class MockPoses:
         return self._beside(place)
 
     def _beside(self, place: str) -> Vec3:
-        """Where a person moved to a place stands: next to it, on the side the robot comes from (not on
-        the approach pose, where the robot itself stands)."""
-        px, py, _ = self._place_point(place)
-        ax, ay, _ = self.world.places[place].pose or (px + 1.0, py, 0.0)
-        d = math.hypot(ax - px, ay - py)
-        ux, uy = ((ax - px) / d, (ay - py) / d) if d > 1e-6 else (1.0, 0.0)
-        return (px + BESIDE * ux, py + BESIDE * uy, 0.0)
+        return person_spot(self.world, self.models, place)
 
     def _object(self, name: str, seen: frozenset[str] = frozenset()) -> Vec3:
         loc = self.world.objects[name].location

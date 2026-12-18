@@ -24,7 +24,7 @@ What has been built so far, how to run it, and what is left. The full plan is in
 
 **18 December, the scene graph (branch `scene-graph`):** Suriani asked for a 3D representation of what the robot perceives, as a scene graph. Version A: `hrai_social/scene/` reads `home.world` and keeps a graph house → rooms → places → objects and people, with the relations in_room, door, on, in, held_by, near, owned_by. A node enters it when the head camera sees it (field of view 58°×45°, 4 m, walls block the view; ground-truth positions, no image processing) and stays as remembered, with the time and turn it was last seen; a memory is dropped when the camera looks where the thing was and it is not there. It is shown on the tablet (`/graph`, with an optional 3D figure) and in RViz (`/hri/scene_graph`, display "Scene graph" in `mapping.rviz`). Nothing in the dialogue reads it: 376 tests pass and the validation numbers are those of `main`. Not yet checked in Gazebo.
 
-**18 December, the speaker perceived (branch `speaker-perception`, from `scene-graph`):** with `--perceive-speaker` (node parameter `perceive_speaker`) the tablet's speaker is hidden truth, and the robot estimates it from three simulated cues: voice (true speaker about 0.85, `/unsure` = unclear voice), the sound's direction (true bearing ± 15°, everyone within 25° counts) and the head camera after turning toward the sound. The inner view shows how it decided (`heard: ...`). Off by default: 389 tests pass and the validation numbers are those of `main`. Not yet checked in Gazebo.
+**18 December, the speaker perceived (branch `speaker-perception`, from `scene-graph`):** with `--perceive-speaker` (node parameter `perceive_speaker`) the tablet's speaker is hidden truth, and the robot estimates it from three simulated cues: voice (true speaker about 0.85, `/unsure` = unclear voice), the sound's direction (true bearing ± 15°, everyone within 25° counts) and the head camera after turning toward the sound. The inner view shows how it decided (`heard: ...`). Off by default: 391 tests pass and the validation numbers are those of `main`. Not yet checked in Gazebo. On the simulated robot `/move` now also moves the person's model in Gazebo (beside the place, as on the laptop) and `/reset` puts the people back, so the scene, the scene graph and the sound's direction follow the story.
 
 **Recap (4 December, after the merge)**
 
@@ -125,7 +125,7 @@ When each part was done, from the commits (the work in a commit was done in the 
 **18 December 2026**
 - The branch `microphone` merged into `main`: speech from the laptop microphone (Silero VAD + faster-whisper, push to talk in the tablet). 352 tests pass; transcription checked on macOS.
 - The scene graph, version A, on the branch `scene-graph`: what the head camera sees, seen and remembered, on the tablet (`/graph`) and in RViz. 376 tests pass; the RViz check in Gazebo is still to do.
-- The speaker perceived instead of declared, as an option, on the branch `speaker-perception`: simulated voice, sound direction and head camera, fused by the speaker identifier. 389 tests pass; not yet checked in Gazebo.
+- The speaker perceived instead of declared, as an option, on the branch `speaker-perception`: simulated voice, sound direction and head camera, fused by the speaker identifier. 391 tests pass; not yet checked in Gazebo.
 
 ## How to run
 
@@ -259,7 +259,7 @@ Windows 11, WSL2 with Ubuntu 24.04, Docker Desktop with WSL integration, 48 core
 | 13 | LLM fallback parser (Ollama, qwen3:8b): only for what the templates miss, answer fixed by a JSON schema, read back before it counts, recorded and replayed; validation experiment 6 (HuRIC + ours, adversarial phrasing) | Done; merged into `sim-world-remote`, then into `main`; checked in Gazebo with the node in live mode (4 December) | `hrai_social/reasoning/llm.py`, `hrai_social/validation/parsing.py`, `scripts/build_huric_requests.py` |
 | — | Microphone (Whisper, push to talk in the tablet) | Done; merged into `main` on 18 December (352 tests); transcription checked on macOS with `say` recordings, not yet with a person speaking | `perception/speech.py`, `requirements-speech.txt` |
 | — | Scene graph, version A (what the head camera sees from ground-truth poses; seen and remembered; `/graph`, 3D figure, RViz `/hri/scene_graph`) | Done on the branch `scene-graph` (376 tests, validation unchanged); not yet checked in Gazebo | `hrai_social/scene/`, `hrai_social/ros/scene.py` |
-| — | Speaker perceived instead of declared (option `--perceive-speaker`: simulated voice, sound direction, head camera) | Done on the branch `speaker-perception` (389 tests, validation unchanged); not yet checked in Gazebo | `hrai_social/perception/hearing.py` |
+| — | Speaker perceived instead of declared (option `--perceive-speaker`: simulated voice, sound direction, head camera) | Done on the branch `speaker-perception` (391 tests, validation unchanged); not yet checked in Gazebo | `hrai_social/perception/hearing.py` |
 | — | Video, report, code ZIP | To do; draft figures for the report, to be updated to the merged code and reviewed together | `docs/figures/make_figures.py`, `docs/figures/README.md` |
 
 ## What each part does

@@ -237,3 +237,12 @@ def test_look_toward_stops_at_the_head_pan_limit(models):
     robot.navigate_to("kitchen_table")                    # facing +x
     robot.look_toward((2.0, 0.1, 1.2))                     # behind the robot
     assert MockPoses(robot, models).camera().yaw == pytest.approx(1.24)
+
+
+def test_person_spot_beside_a_place(models):
+    from hrai_social.scene.poses import person_spot
+    world = build_world()
+    spot = person_spot(world, models, "armchair")
+    assert math.dist(spot[:2], (-2.2, 2.1)) == pytest.approx(0.6) and spot[2] == 0.0
+    world.people["luca"] = "armchair"
+    assert MockPoses(MockRobot(world), models).positions()["luca"] == pytest.approx(spot)

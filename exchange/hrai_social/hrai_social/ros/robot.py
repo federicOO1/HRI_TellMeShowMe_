@@ -108,6 +108,10 @@ class RosRobot(RobotAPI):
         """A new symbolic world, and the simulated objects back where the world file has them."""
         self._head_to(AHEAD)
         ok = self.man.reset() or self._step_back_and_tuck()
+        for person in world.people:          # people moved with /move go back where the world file has them
+            if person in self.man.models:
+                pose, _ = self.man.models[person]
+                self.man.set_model(person, pose.position, pose.orientation)
         self._world = world
         self._world.robot_place = self.where()
         self.clear_preview()
@@ -422,6 +426,16 @@ class RosRobot(RobotAPI):
         self._head_to(self._gazing)
         self._log("look_toward " + ",".join(f"{v:.1f}" for v in point))
         return ActionResult(True)
+
+    def move_person(self, person: str, point: tuple[float, float, float]) -> ActionResult:
+        """Move a person's model in Gazebo (the tablet's /move): the people do not walk by themselves, so
+        the scene, the scene graph and the speaker's direction follow the story. Not part of RobotAPI."""
+        if person not in self.man.models:
+            return ActionResult(False, f"no model for {person}")
+        pose, _ = self.man.models[person]
+        ok = self.man.set_model(person, (point[0], point[1], pose.position[2]), pose.orientation)
+        self._log(f"move_person {person} " + ",".join(f"{v:.1f}" for v in point[:2]))
+        return ActionResult(ok, "" if ok else f"could not move {person}")
 
     def _look_and_wait(self, target: str) -> tuple[float, float] | None:
         """Look at `target` before planning an arm motion, and wait until the head is there: the head is in

@@ -723,13 +723,17 @@ class Manipulator:
             return False
         for name in objects or sorted(self.movable):
             pose, _ = self.models[name]
-            s = EntityState(name=name, reference_frame="world")
-            s.pose.position.x, s.pose.position.y, s.pose.position.z = add(pose.position, (0, 0, 0.002))
-            (s.pose.orientation.x, s.pose.orientation.y, s.pose.orientation.z,
-             s.pose.orientation.w) = pose.orientation
-            self.arm._call(self._set_state, SetEntityState.Request(state=s))
+            self.set_model(name, add(pose.position, (0, 0, 0.002)), pose.orientation)
         self.spin(1.0)
         return tucked or self.tuck()
+
+    def set_model(self, name: str, position: tuple[float, float, float],
+                  orientation: tuple[float, float, float, float]) -> bool:
+        """Put a model at a pose in the world (an object back in place, a person who moved)."""
+        s = EntityState(name=name, reference_frame="world")
+        s.pose.position.x, s.pose.position.y, s.pose.position.z = position
+        s.pose.orientation.x, s.pose.orientation.y, s.pose.orientation.z, s.pose.orientation.w = orientation
+        return self.arm._call(self._set_state, SetEntityState.Request(state=s)) is not None
 
 
 def _last(trajectory: RobotTrajectory) -> dict[str, float]:
