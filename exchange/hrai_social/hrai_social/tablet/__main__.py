@@ -6,17 +6,21 @@
     python -m hrai_social.tablet inner                 # in a 2nd terminal: inner state, live
     python -m hrai_social.tablet --robot ros           # the simulated TIAGo (needs the social node)
 
-Options: --voice auto|say|piper|espeak|off, --db FILE (keep the memory between sessions),
+Options: --voice auto|host|piper|say|sapi|espeak|off (host: $HRAI_VOICE_HOST, see voice_host.py),
+--db FILE (keep the memory between sessions),
 --log DIR (default runs/latest), --pace SECONDS (pause between script lines), --no-color,
 --llm off|replay|live (what the templates do not understand goes to a local LLM through Ollama:
 replay = recorded answers only, live = ask Ollama; default: $HRAI_LLM, else off),
 --mic [auto|sounddevice|parec[:DEVICE]] (speak instead of typing: press Enter on an empty line, or
-type "@luca" alone, then speak; needs requirements-speech.txt, see perception/speech.py).
+type "@luca" alone, then speak; needs requirements-speech.txt, see perception/speech.py),
+--speaker-id DIR (who is speaking, from the voice of each heard line: DIR has a folder of WAVs per
+person, e.g. voices/enroll; then the voice decides, not /as, @name or /unsure; perception/voice_id.py).
 Type /help inside for the commands.
 
 With --robot ros the session runs in the social node (`ros2 run hrai_social social_node`, in the
 simulation's container), which drives TIAGo in Gazebo; this console sends it each line and shows the
-robot's words as it says them, while it moves.
+robot's words as it says them, while it moves. The container has no sound: for the robot's voice, run
+`python -m hrai_social.tablet.voice_host` on the computer and set $HRAI_VOICE_HOST in the container.
 """
 from __future__ import annotations
 
@@ -63,6 +67,10 @@ class Ears:
         self.load()
         return self.listener.listen(source)
 
+    @property
+    def last_audio(self):
+        return self.listener.last_audio if self.listener is not None else None
+
 
 def unsaid(said: list[str], shown: list[str]) -> list[str]:
     """The sentences of a turn not shown yet (a remote robot's are shown as it says them)."""
@@ -78,9 +86,10 @@ class Console:
     same interface, whose robot speaks while it acts (`live`)."""
 
     def __init__(self, session: TabletSession, view: str, voice: Voice, log_dir: Path | None,
-                 color: bool, out=print, ears: Ears | None = None):
+                 color: bool, out=print, ears: Ears | None = None, speaker_id=None):
         self.session, self.view, self.voice, self.out = session, view, voice, out
         self.ears = ears if ears is not None else Ears(out=out)
+        self.speaker_id = speaker_id   # perception/voice_id.VoiceID: who speaks, from the voice
         self.style = Style(color)
         self.log = None
         self._shown: list[str] = []   # the robot's sentences of this turn already shown (live)
@@ -119,7 +128,8 @@ class Console:
             return False
         if rec.kind == "command" and rec.output and rec.output[0] == "voice":
             on = self.voice.set_enabled(not line.strip().endswith("off"))
-            rec.output = [f"voice {'on' if on else 'off'} ({self.voice.engine})"]
+            failed = f"; the last sentence failed: {self.voice.error}" if self.voice.error else ""
+            rec.output = [f"voice {'on' if on else 'off'} ({self.voice.engine}{failed})"]
         names = self.names()
         rest = unsaid(rec.said, self._shown)
         if self.view in ("tablet", "both"):
@@ -154,6 +164,12 @@ class Console:
                     self.out(row)
             self.voice.say(SAY_AGAIN)
             return True
+        audio = getattr(self.ears, "last_audio", None)
+        if self.speaker_id is not None and audio is not None:
+            # The voice says who is speaking (the session's /voiceid), not "@luca" or /as.
+            from hrai_social.perception.voice_id import format_scores
+            self._log(self.session.handle(f"/voiceid {format_scores(self.speaker_id.scores(audio))}"))
+            who = None
         line = f"@{who} {heard.text}" if who else heard.text
         return self.step(line, events=[heard.describe()])
 
@@ -228,6 +244,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--mic", nargs="?", const="auto", default=None, metavar="SOURCE",
                    help="speak instead of typing: Enter on an empty line listens "
                         "(SOURCE: auto, sounddevice or parec[:DEVICE]; default auto)")
+    p.add_argument("--speaker-id", metavar="DIR", default=None,
+                   help="tell who speaks from the voice (heard lines only): DIR has one folder of "
+                        "WAVs per person, e.g. voices/enroll (perception/voice_id.py)")
     a = p.parse_args(argv)
     color = not a.no_color and sys.stdout.isatty()
 
@@ -251,7 +270,16 @@ def main(argv: list[str] | None = None) -> None:
         session = TabletSession(robot=a.robot, db=a.db, llm=llm_parser.make(a.llm))
     voice = Voice(a.voice)
     ears = Ears(a.mic or "auto")
-    console = Console(session, a.view, voice, None if a.no_log else Path(a.log), color, ears=ears)
+    speaker_id = None
+    if a.speaker_id:
+        try:
+            from hrai_social.perception.voice_id import VoiceID
+            speaker_id = VoiceID(a.speaker_id)
+            print(f"speaker identification: {speaker_id.describe()} enrolled")
+        except (ImportError, OSError, RuntimeError) as err:
+            print(f"no speaker identification ({err}): /as and @name say who speaks")
+    console = Console(session, a.view, voice, None if a.no_log else Path(a.log), color, ears=ears,
+                      speaker_id=speaker_id)
     llm_mode = ("the node's" if a.robot == "ros"        # set by the node's parameter, not here
                 else getattr(getattr(session, "llm", None), "mode", "off"))
     print(console.style.head("TIAGo tablet · Tell Me, Show Me") +

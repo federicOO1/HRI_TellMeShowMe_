@@ -65,11 +65,14 @@ perception the simulation does not have:
 | `/point red_mug` | The speaker points at an object while saying the next line |
 | `/time 16:30` | Set the clock (the tea-time rule depends on it) |
 | `/move luca armchair` | A person moves |
+| `/voiceid nonna=0.87 luca=0.04` | The next line's voice matched these people: the voice decides who speaks (sent by a tablet with `--speaker-id`, see below) |
 | `/where`, `/who`, `/memory nonna` | World, people, what the robot knows about someone |
 | `/reset`, `/voice on/off`, `/help`, `/quit` | |
 
-Options: `--voice auto|say|piper|espeak|off` (auto: Piper if `$PIPER_MODEL` is set, else
-macOS `say`, else espeak), `--db FILE` to keep the memory between sessions, `--log DIR`
+Options: `--voice auto|host|piper|say|sapi|espeak|off` (auto: the voice host at `$HRAI_VOICE_HOST` if one
+answers there, else Piper if `$PIPER_MODEL` is set, else macOS `say`, else Windows' own voice, else espeak; a tablet
+without sound, as in the simulation's container, uses a voice host on the computer:
+`python -m hrai_social.tablet.voice_host`), `--db FILE` to keep the memory between sessions, `--log DIR`
 (default `runs/latest`: `turns.jsonl` with every turn, `memory_snapshot.json` at the end),
 `--robot mock` (in this process) or `--robot ros` (TIAGo in Gazebo, through the social node: run
 `ros2 run hrai_social social_node`, then `ros2 run hrai_social tablet`, in the simulation's container).
@@ -157,7 +160,131 @@ export LD_LIBRARY_PATH=~/.local/audio/usr/lib/x86_64-linux-gnu:~/.local/audio/us
 ```
 
 Windows must let desktop apps use the microphone (Settings, Privacy, Microphone). With
-`--robot ros` the tablet runs in the simulation's container, which has no audio yet.
+`--robot ros` the tablet runs in the simulation's container, which has no microphone: there it
+hears recordings (`/hear`, see "Speech in the simulation's container" below).
+
+### Speaker identification from the voice (`perception/voice_id.py`)
+
+With `--speaker-id DIR` the tablet tells who is speaking from the voice of each line it hears
+(microphone or `/hear`): a speaker embedding (WeSpeaker ResNet34 through sherpa-onnx, 256 numbers)
+is compared with each person's enrolled voice, the mean embedding of a few WAVs in `DIR/<user id>/`
+(`voices/enroll/`, made by `make_voices.py`). It replaces `/as`, `@name` and `/unsure` for heard
+lines; typed lines still use them.
+
+```bash
+.venv/bin/python -m hrai_social.tablet --speaker-id voices/enroll --script voices/video_demo_voiced.txt
+```
+
+- The cosines go through an open-set softmax (temperature 0.1, with "someone else" at cosine 0.3),
+  then one of three conclusions: **accepted** (a score of at least 0.75, 0.2 above the next),
+  **doubt** (someone at least 0.1, nobody accepted: every family member at home is plausible and
+  the rule layer gets the conservative profile, a child's restrictions if a child is at home) or
+  **stranger** (nobody reaches 0.1: refused as an unknown person).
+- Why doubt includes everyone at home: a weak voice cannot rule anyone out. From another room the
+  model confused the two (Nonna's "Yes" matched Luca better than Nonna; Luca's "Bring me the bowl"
+  matched both the same).
+- Turn-taking: a one-word answer ("Yes", "No", 0.5 s) carries little of the voice and often stays
+  in doubt even nearby. If the robot has just asked someone (a preview's consent, its question)
+  and the weak voice leans to them, it is their answer: `voice match: Luca 0.57, Nonna 0.08 (weak,
+  but luca was asked: taken as theirs)`. It never goes against the voice, and when nobody was asked
+  nothing changes. Without it, the voiced video script lost three answers (Nonna's "Yes" to the
+  tea, Luca's "Yes" to "Shall I ask Nonna?", Nonna's "No" in 5b).
+- The tablet sends the scores before the line (`/voiceid nonna=0.87 luca=0.04`), so with
+  `--robot ros` the social node needs neither the model nor the audio. The inner state shows
+  `voice match: Nonna 0.87, Luca 0.04 (accepted: nonna)`.
+- The model (26 MB) is downloaded once to `~/.local/share/speaker-models/` (`$HRAI_SPEAKER_MODEL`).
+  An embedding takes about 50 ms on the CPU.
+
+`scripts/eval_speaker_id.py` says the same 24 sentences (the video script's and the visitor's) in
+each voice, nearby and from another room, with no second take, cut by the VAD as the tablet does
+(18 December, enrolment 4 sentences each, no question pending):
+
+| where | who speaks | n | right person | wrong person | doubt (anyone at home) | stranger | own cosine, median |
+|---|---|---|---|---|---|---|---|
+| nearby | nonna | 24 | **22 (92%)** | 0 (0%) | 2 (8%) | 0 (0%) | 0.77 |
+| nearby | luca | 24 | **24 (100%)** | 0 (0%) | 0 (0%) | 0 (0%) | 0.77 |
+| nearby | visitor | 24 | 0 (0%) | 0 (0%) | 6 (25%) | **18 (75%)** | - |
+| another room | nonna | 24 | **2 (8%)** | 0 (0%) | 22 (92%) | 0 (0%) | 0.32 |
+| another room | luca | 24 | **1 (4%)** | 0 (0%) | 22 (92%) | 1 (4%) | 0.27 |
+| another room | visitor | 24 | 0 (0%) | 0 (0%) | 8 (33%) | **16 (67%)** | - |
+
+No one was taken for someone else (0 of 144). The two nearby doubts are Nonna's "Yes" and "No":
+as answers to a question put to her both are taken as hers, and put to Luca neither would be taken
+for him. The other errors are on the safe side: a visitor in doubt gets the restrictions of the
+youngest person at home, and from another room the family is asked "who is asking?" or gets a
+child's limits (Luca once came out a stranger: refused). The voices are synthetic and more
+different from each other than real family members' voices, so the nearby numbers are optimistic.
+
+With `--speaker-id` the voiced video script (no `/as` taken into account for heard lines) makes
+the mock robot say the same 67 sentences as the typed script.
+
+### Synthetic voices for the demo (`scripts/make_voices.py`)
+
+Instead of recording the family, each line of a tablet script can be spoken by a text-to-speech
+voice (Piper, offline), so a demo or the video gets the same audio every time:
+
+```bash
+.venv/bin/pip install -r requirements-voices.txt -r requirements-speech.txt
+.venv/bin/python scripts/make_voices.py --check      # scripts/video_demo.txt -> voices/ (about 1.5 min)
+.venv/bin/python -m hrai_social.tablet --script voices/video_demo_voiced.txt
+```
+
+- Three different speakers: Nonna (`en_GB-jenny_dioco-medium`, a little slower and lower), Luca
+  (`en_US-hfc_female-medium` raised by 3 semitones: Piper has no child's voice) and a visitor the
+  family does not know (`en_US-ryan-medium`). The voices are downloaded once to
+  `~/.local/share/piper-voices` (`$PIPER_VOICES`).
+- `voices/lines/` has each line of the script; `voices/video_demo_voiced.txt` is the script with
+  each line replaced by `/hear` of its clip (run it from `exchange/hrai_social`). A line after
+  `/unsure` is said from another room (`lines/NN_<person>_far.wav`: a room echo of 0.6 s, the band
+  300-3400 Hz, background noise 12 dB below): Whisper still reads the words, speaker identification
+  can no longer tell who it is. (Noise alone did not do it: at 12 dB Nonna was still clearly Nonna.)
+- `voices/enroll/<person>/` has sentences that are not in the script, to register each voice for
+  speaker identification; `voices/visitor/` has lines by the unknown voice.
+- `--check` reads every clip back with Whisper, with the tablet's own pipeline and vocabulary, and
+  checks its voice (where sherpa-onnx is installed): a line said nearby must be accepted as its
+  speaker, a line from another room must not be accepted as anyone, the visitor must be a stranger.
+  A clip that fails is made again, up to 3 times (Piper's output and the room vary a little), so
+  the clips show what the script means; the table above gives how often each case happens without
+  a second take. On 18 December all 37 clips were read back exactly and all 29 gave the speaker the
+  script means (2 of them at the third take).
+- `voices/` is not in git: run the script again to get it. The voices are synthetic, which makes
+  them easier to tell apart than real people: say so wherever the clips are used.
+
+### Speech in the simulation's container
+
+The container has no microphone, but the tablet there can hear recordings (`/hear`, the voiced
+scripts) and tell who speaks. ROS Humble's Python has apt's numpy 1.21.5, and onnxruntime (which
+faster-whisper needs) wants 1.21.6 or later, so the tablet gets its own environment: a venv that
+still sees ROS and the workspace (`--system-site-packages`), with numpy 1.26 (below 2). The social
+node, the walker and the rest of ROS keep apt's numpy. Once, in the container:
+
+```bash
+apt-get update && apt-get install -y python3-pip python3.10-venv
+python3 -m venv --system-site-packages /root/speech-venv
+/root/speech-venv/bin/pip install --upgrade pip
+/root/speech-venv/bin/pip install --only-binary=:all: "numpy<2" "faster-whisper>=1.1" "sherpa-onnx>=1.10"
+```
+
+The models download themselves on first use. To copy them from WSL instead (`-h`: the Hugging
+Face cache is made of links):
+
+```bash
+docker exec tiago_sim mkdir -p /root/.cache/huggingface/hub /root/.local/share/speaker-models
+tar -h -C ~/.cache/huggingface/hub -cf - models--Systran--faster-whisper-small \
+  | docker exec -i tiago_sim tar -C /root/.cache/huggingface/hub -xf -
+tar -C ~/.local/share/speaker-models -cf - . | docker exec -i tiago_sim tar -C /root/.local/share/speaker-models -xf -
+```
+
+Then, with the social node running, from the package folder (the clips' paths are relative to it):
+
+```bash
+docker exec -it tiago_sim bash
+source /root/sim_ws/install/setup.bash && cd /root/exchange/exchange/hrai_social
+/root/speech-venv/bin/python -m hrai_social.tablet --robot ros --speaker-id voices/enroll \
+  --script voices/video_demo_voiced.txt          # or without --script, and type /hear voices/lines/...
+```
+
+The container has no GPU: Whisper `small` on the CPU takes about 1.8 s per line there.
 
 ## Functional validation (report §6.3)
 

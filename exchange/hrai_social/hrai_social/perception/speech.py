@@ -296,11 +296,13 @@ class Listener:
                  cfg: EndpointConfig = EndpointConfig()):
         self.spec, self.transcriber, self.cfg = source, transcriber, cfg
         self.vad = vad or SileroVAD()
+        self.last_audio = None      # the last utterance (float32, 16 kHz): who said it? (voice_id.py)
 
     def listen(self, spec: str | None = None) -> Heard | None:
         """None: nothing was said before the timeout. `spec`: another source for this time only
         (e.g. wav:FILE)."""
         import numpy as np
+        self.last_audio = None
         source = open_source(spec or self.spec)
         self.vad.reset()
         ep = Endpointer(self.cfg)
@@ -313,4 +315,5 @@ class Listener:
         if ep.state != "done":
             return None
         audio = np.concatenate(ep.frames).astype("float32") / 32768.0
+        self.last_audio = audio
         return self.transcriber(audio, ep.speech_s)

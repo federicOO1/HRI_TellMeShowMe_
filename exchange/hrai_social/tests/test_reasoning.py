@@ -5,6 +5,7 @@ from hrai_social.memory import Memory, Procedure, Step, TrustEvent
 from hrai_social.models import ActionType, GraspType, Outcome
 from hrai_social.perception import SpeakerEstimate
 from hrai_social.reasoning import DialogueManager, IntentKind, State, object_ref, parse
+from hrai_social.reasoning.intents import is_bare
 from hrai_social.robot_api import MockRobot
 from hrai_social.scenario import TEA_PROCEDURE, build_history, build_norms, build_users, build_world
 from datetime import time
@@ -87,6 +88,42 @@ def test_object_ref(text, category, color, possessive, deictic):
     assert (ref.category, ref.color, ref.possessive, ref.deictic) == (category, color, possessive, deictic)
 
 
+@pytest.mark.parametrize("text, category", [
+    ("the teacup", "mug"), ("the kettle", "teapot"), ("some biscuits", "jar"), ("my tablets", "medicine"),
+])
+def test_object_synonyms(text, category):
+    ref = object_ref(text)
+    assert ref.category == category and ref.corrected is None
+
+
+@pytest.mark.parametrize("text, category, corrected", [
+    ("Bring me my jug", "mug", "jug -> mug"),
+    ("bring me the knif", "knife", "knif -> knife"),
+    ("give me the bwol", "bowl", "bwol -> bowl"),
+    ("the cookis please", "jar", "cookis -> cookie"),
+])
+def test_misspelt_object_is_guessed(text, category, corrected):
+    ref = object_ref(text)
+    assert (ref.category, ref.corrected) == (category, corrected)
+
+
+@pytest.mark.parametrize("text", [
+    "Bring me the tea", "give it to my mum", "what a nice day", "the red one", "bring me the bed",
+])
+def test_no_guess_without_a_near_object_word(text):
+    ref = object_ref(text)
+    assert ref is None or ref.corrected is None
+
+
+@pytest.mark.parametrize("text, bare", [
+    ("my mug", True), ("the tea cup", True), ("the tray", True), ("the red one, please", True),
+    ("where is my mug?", False), ("is that my mug", False), ("no, not the mug", False),
+    ("I really would like to have my mug now", False), ("what a nice day", False),
+])
+def test_is_bare(text, bare):
+    assert is_bare(text) is bare
+
+
 # --- interaction 1 ------------------------------------------------------------------------
 
 def test_my_mug_resolved_from_ownership(dm, robot):
@@ -141,6 +178,34 @@ def test_only_the_asked_person_answers(dm, robot):
     dm.hear("Bring me that cup", "luca")
     dm.hear("the red one", "nonna")
     assert dm.question is not None
+
+
+def test_the_object_alone_is_a_request(dm, robot):
+    reply = dm.hear("my mug", "nonna")
+    assert "Your blue mug." in reply.said and robot.previews[-1].obj == "blue_mug"
+
+
+def test_the_object_alone_after_what_should_i_bring(dm, robot):
+    assert dm.hear("Bring me the tea", "nonna").said == ["What should I bring?"]
+    dm.hear("the tea cup", "nonna")
+    assert robot.previews[-1].obj == "blue_mug"
+
+
+def test_a_guessed_word_is_always_previewed(dm, robot):
+    # Luca has high trust: the bowl comes without a preview, unless "bowl" was only a guess.
+    reply = dm.hear("give me the bwol", "luca")
+    assert reply.state is State.WAIT_CONSENT and robot.previews[-1].obj == "bowl"
+    assert any("read bwol -> bowl" in e for e in reply.events)
+
+
+def test_a_guessed_word_still_meets_the_rules(dm, robot):
+    reply = dm.hear("bring me the knif", "luca")
+    assert "children may not have sharp objects" in reply.said[0] and robot.previews == []
+
+
+def test_a_question_about_an_object_is_not_a_request(dm, robot):
+    reply = dm.hear("where is my mug?", "nonna")
+    assert robot.previews == [] and "didn't understand" in reply.said[-1]
 
 
 def test_missing_object(dm):

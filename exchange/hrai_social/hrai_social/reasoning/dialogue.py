@@ -34,7 +34,7 @@ from hrai_social.preview import GatingPolicy, Phase, PreviewManager
 from hrai_social.preview.narration import is_uncertain, refusal
 from hrai_social.reasoning import llm as llm_parser
 from hrai_social.reasoning import negotiation as nego
-from hrai_social.reasoning.intents import Intent, IntentKind, object_ref, parse
+from hrai_social.reasoning.intents import Intent, IntentKind, is_bare, object_ref, parse
 from hrai_social.reasoning.resolver import narrow, resolve
 from hrai_social.robot_api import PlanningError, RobotAPI
 
@@ -95,6 +95,13 @@ class DialogueManager:
     def world(self):
         return self.robot.world
 
+    def addressed(self) -> str | None:
+        """Whom the robot waits for an answer from (a preview's consent, its question); None if
+        no one, or if it does not know who it asked."""
+        asked = (self.requester if self.preview.pending is not None
+                 else self.question.user if self.question is not None else None)
+        return asked.user_id if asked is not None and not is_uncertain(asked) else None
+
     # --- entry point -------------------------------------------------------------------
 
     def hear(self, utterance: str, speaker: str | SpeakerEstimate,
@@ -131,6 +138,10 @@ class DialogueManager:
     def _understand(self, utterance: str, user: User | None, reply: Reply) -> tuple[Intent, bool]:
         """Templates first; the LLM only for what they cannot read. True: the LLM's reading."""
         intent = parse(utterance, self._names(), self._procedure_in(utterance))
+        if (intent.kind is IntentKind.UNKNOWN and intent.obj is not None and self.question is None
+                and self.preview.pending is None and is_bare(utterance)):
+            # "My mug", "the tray": the object alone, answering no question, asks for it.
+            return Intent(IntentKind.BRING, obj=intent.obj), False
         if (self.llm is None or intent.kind is not IntentKind.UNKNOWN or user is None
                 or self.preview.pending is not None
                 or (intent.obj is not None and self.question is not None)  # "the red one"
@@ -149,12 +160,16 @@ class DialogueManager:
     def _request(self, intent: Intent, user: User, utterance: str, pointing: str | None,
                  reply: Reply, via_llm: bool = False) -> Reply:
         kind = intent.kind
+        guessed = intent.obj.corrected if intent.obj is not None else None
         if not self.queue and self.preview.pending is None:
-            # A new task: the LLM's reading of it is always shown before the robot moves.
-            self.preview.policy = GatingPolicy.ALWAYS if via_llm else self.policy
+            # A new task: a reading that may be wrong (the LLM's, or a word taken for the nearest
+            # object word) is always shown before the robot moves.
+            self.preview.policy = GatingPolicy.ALWAYS if via_llm or guessed else self.policy
         if kind is IntentKind.BRING:
             if via_llm:
                 reply.events.append("understood by the LLM: preview before acting")
+            elif guessed:
+                reply.events.append(f"read {guessed}: preview before acting")
             return self._bring(intent, user, utterance, pointing, reply)
         if kind is IntentKind.RUN_PROCEDURE:
             return self._routine(intent.procedure, user, utterance, reply, confirm=via_llm)

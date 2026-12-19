@@ -13,6 +13,8 @@ controls that stand in for perception: who is speaking, what they point at, the 
     /move luca armchair             a person moves (bystanders, who is near whom)
     /where  /who  /memory nonna     show the world, the people, what the robot knows
     /hear FILE.wav                  the current speaker says what the recording says
+    /voiceid nonna=0.87 luca=0.04   the next line's voice matched these people (sent by a tablet with
+                                    --speaker-id): the voice decides who speaks, not /as or /unsure
     (Enter on an empty line)        with --mic: listen to the microphone; "@luca" alone: Luca
     /voice on|off   /reset   /help   /quit
 
@@ -33,6 +35,7 @@ from pathlib import Path
 from hrai_social.knowledge import RuleLayer
 from hrai_social.memory import Memory
 from hrai_social.perception import Evidence, SpeakerEstimate, SpeakerIdentifier
+from hrai_social.perception.voice_id import parse_scores, verdict, voice_estimate
 from hrai_social.reasoning import DialogueManager, State
 from hrai_social.reasoning.llm import LLMParser
 from hrai_social.robot_api import MockRobot, RobotAPI
@@ -98,6 +101,7 @@ class TabletSession:
         self.speaker = NONNA
         self.pointing: str | None = None
         self.unsure: tuple[str, ...] | None = None
+        self.voice: dict[str, float] | None = None   # /voiceid: the next line's voice scores
         self.on_heard: Callable[[TurnRecord], None] | None = None
         if self._backend is not None:
             self.robot = self._backend   # already in its world; the node starts and resets it
@@ -142,16 +146,26 @@ class TabletSession:
 
     def _utterance(self, text: str, speaker: str) -> TurnRecord:
         who: str | SpeakerEstimate = speaker
-        if self.unsure is not None:
+        heard_voice = []
+        if self.voice is not None:
+            # Measured from the audio (perception/voice_id.py): it decides, whatever /as or
+            # /unsure said. Doubt makes everyone at home plausible.
+            home = [u for u in self.world.people if u in self.memory.profiles.users]
+            who = voice_estimate(self.voice, home, asked=self.dialogue.addressed())
+            heard_voice = [f"voice match: {self._scores(self.voice)} ({verdict(who)})"]
+        elif self.unsure is not None:
             who = self.ids.identify([Evidence("voice", {u: 0.5 for u in self.unsure})])
-        pointing, self.pointing, self.unsure = self.pointing, None, None
-        label = speaker if isinstance(who, str) else "uncertain"
+        pointing, self.pointing, self.unsure, self.voice = self.pointing, None, None, None
+        if isinstance(who, SpeakerEstimate) and who.identified:
+            label = who.user_id
+        else:
+            label = speaker if isinstance(who, str) else "uncertain"
         if self.on_heard is not None:
             self.on_heard(self._stamp(TurnRecord("utterance", text, utterance=text, pointing=pointing,
                                                  speaker=label, state="acting")))
         reply = self.dialogue.hear(text, who, pointing)
         rec = TurnRecord("utterance", text, utterance=text, pointing=pointing, speaker=label,
-                         said=reply.said, state=reply.state.value, events=reply.events)
+                         said=reply.said, state=reply.state.value, events=heard_voice + reply.events)
         if reply.state is State.WAIT_CONSENT and self.dialogue.preview.pending is not None:
             plan = self.dialogue.preview.pending.plan
             rec.preview = {"action": plan.kind.value, "object": plan.obj, "grasp":
@@ -183,6 +197,18 @@ class TabletSession:
             cands = tuple(u for u in (self._user_id(a) for a in args) if u) or (NONNA, LUCA)
             self.unsure = cands
             out.append(f"next line: voice unclear between {', '.join(self._name(c) for c in cands)}")
+        elif cmd == "voiceid":
+            try:
+                scores = parse_scores(args)
+            except ValueError as err:
+                out.append(f"use /voiceid person=score ... (scores 0-1), not '{err}'")
+            else:
+                unknown = [w for w in scores if self._user_id(w) is None]
+                if unknown:
+                    out.append(f"unknown person '{unknown[0]}'")
+                else:
+                    self.voice = {self._user_id(w): s for w, s in scores.items()}
+                    out.append(f"next line: voice match {self._scores(self.voice) or 'nobody'}")
         elif cmd == "point" and args:
             if args[0] in self.world.objects:
                 self.pointing = args[0]
@@ -280,6 +306,9 @@ class TabletSession:
             if who == uid or who in (n.lower() for n in u.name.split()):
                 return uid
         return None
+
+    def _scores(self, scores: dict[str, float]) -> str:
+        return ", ".join(f"{self._name(u)} {s:.2f}" for u, s in scores.items())
 
     def _name(self, uid: str) -> str:
         u = self.memory.profiles.get(uid)
