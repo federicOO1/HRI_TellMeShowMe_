@@ -160,7 +160,7 @@ Fetch and carry; simple routines (tea); medication reminders; recognising and ad
 - **The walking person** is a kinematic model that waits while its next step would bring it within 0.9 m of the robot, as a person would. Without this it would walk through the robot and push it (a stated simplification). Nav2 still has to avoid it on the way.
 - **Manipulation** uses planned reaches to grasp poses computed from object poses. When the gripper closes, the object is attached to the gripper (a stated simplification).
 - **Objects and people** are perceived from Gazebo ground-truth poses and turned into symbols.
-- **Speech** comes from the laptop microphone, since the simulator has no audio (HRI-5: silero-vad finds where an utterance starts and ends, faster-whisper transcribes it, push to talk in the tablet), or is typed on the terminal "tablet", the fallback used by the tests, the validation and the video script. The robot answers with text and with a TTS engine (Piper, otherwise macOS `say` or espeak).
+- **Speech** comes from the laptop microphone, since the simulator has no audio (HRI-5: silero-vad finds where an utterance starts and ends, faster-whisper transcribes it, push to talk in the tablet), or is typed on the terminal "tablet", the fallback used by the tests, the validation and the video script. The robot answers with text and with a TTS engine (Piper, otherwise macOS `say`, Windows' own voice or espeak). The simulation's container has no sound, so the tablet there sends each sentence to a small voice host on the computer, which says it.
 - **Pointing** ("that cup" + a gesture) is given on the tablet in simulation, and would come from body-pose estimation on a real robot. "Show me" works both ways: the robot shows its plan, the person shows what they mean.
 - **Speaker identification** fuses three cues: voice (the tablet's speaker field in simulation, a speaker embedding on a real robot), face (who is in the head camera's view after `look_at`, from ground truth) and location (who is where the voice comes from).
 - The **preview** is the MoveIt planned trajectory displayed in RViz, with a narration sentence. MoveIt, not a learned policy, because a planned trajectory exists before it runs and can be shown; a VLA outputs actions step by step, so there is nothing to preview (see `LITERATURE_AND_IDEAS.md`, "Why not a VLA").
@@ -339,7 +339,7 @@ The world model, the person walker and the furniture are ours. The simulator its
 | Negotiation of alternatives, substitutes and similar-people table | **Developed** | Python (`knowledge/alternatives.py`) |
 | Corridor courtesy (execution rule during navigation) | Planned, not built yet (to be developed on Nav2) | Person distance from the surrounding model, Nav2 speed limit |
 | LLM parser | Reused model; developed prompt, JSON schema, read-back of what it understood, record and replay | A local model (qwen3:8b) through Ollama: nothing the family says leaves the house and no API key is needed; off by default |
-| TTS (and ASR) | Reused | Piper, macOS `say` or espeak for the voice; faster-whisper with silero-vad for the laptop microphone |
+| TTS (and ASR) | Reused (the voice host that brings the voice out of the container is developed) | Piper, macOS `say`, Windows' own voice or espeak for the voice; faster-whisper with silero-vad for the laptop microphone |
 | Tablet interface | **Developed** | Terminal UI where people's sentences are spoken (push to talk) or typed, and RViz for the preview |
 
 ### 4.3 Representations

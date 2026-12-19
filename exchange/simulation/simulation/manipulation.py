@@ -45,7 +45,10 @@ REST_LIFT = 0.003    # objects go in the planning scene this much above their su
 PRE_PLACE = 0.06     # m, the descent to a place starts this much above it
 MAX_TRIES = 60       # IK attempts when searching for a handover pose (6 turns per spot)
 HANDOVER_WIDER_SECS = 40.0  # s, at most, for the wider handover search (its 660 poses without IK took 36 s)
-PLACE_TRIES = 150    # for a place, all the turns of each spot (the tray is at the edge of the reach)
+SEARCH_IK = 0.1      # s, IK timeout per pose in a search (KDL restarts from random seeds until then)
+CARRY_AGAIN_IK = 0.3        # s, the same in the carry's second search, which looks at the same poses again
+CARRY_AGAIN_SECS = 60.0     # s, at most, for the carry's second search
+PLACE_TRIES = 150   # for a place, all the turns of each spot (the tray is at the edge of the reach)
 UPRIGHT_PLANNING = 5.0  # s, OMPL with the held object kept upright
 OMPL_PER_SEARCH = 3     # plans with the upright constraint per search (they take seconds and seldom succeed)
 NOT_IN_SCENE = ("walking_person", "ground_plane")
@@ -384,13 +387,16 @@ class Manipulator:
     def _search(self, spots: list[tuple], kind: str, step_name: str, pre_up: float = 0.0,
                 leave: bool = False, back_first: bool = False, turns: int = 6,
                 max_tries: int = MAX_TRIES, room_first: bool = False, person: tuple | None = None,
-                deadline: float | None = None) -> tuple[Motion | None, str]:
+                deadline: float | None = None, ik_timeout: float = SEARCH_IK) -> tuple[Motion | None, str]:
         """A motion that brings the held object to one of `spots` (positions, world), turned about the
         vertical so that the arm reaches naturally. With `pre_up`, the motion ends with a straight descent
         of that height (a place), else it is one move. With `leave`, only poses the gripper can get clear
         from after letting go (see _can_leave). With `person` (a handover, world position), not the poses
         whose backing off after letting go would move the open gripper towards the person
-        (targets.back_towards). With `deadline` (s), no new pose is looked at after that long.
+        (targets.back_towards). With `deadline` (s), no new pose is looked at, and no new path planned, after
+        that long, and no constrained OMPL plan is started that could not end by then; a path being planned
+        when it passes still ends (plain OMPL plans, seconds). `ik_timeout` (s) is how long IK may look for
+        each pose.
 
         With `room_first`, the path (the slow part, seconds when it fails) is planned at once only for
         goals that leave the wrist room (targets.wrist_room, as for grasps); the others wait until every
@@ -418,7 +424,8 @@ class Manipulator:
 
         def attempt(goal, goal_pose, g, obj_t, down) -> Motion | None:
             nonlocal ompl_left
-            path = self._path(start, goal, goal_pose, upright=True, ompl=ompl_left > 0)
+            fits = deadline is None or time.monotonic() - t0 + UPRIGHT_PLANNING <= deadline
+            path = self._path(start, goal, goal_pose, upright=True, ompl=ompl_left > 0 and fits)
             if self.path_log and self.path_log[-1][0].startswith(("OMPL upright", "none upright")):
                 ompl_left -= 1
             if path is None:
@@ -450,7 +457,7 @@ class Manipulator:
                 if person is not None and targets.back_towards(g.orientation, at, person) > targets.BACK_TOWARDS:
                     failed["backing off towards the person"] += 1
                     continue
-                sol = self.arm.ik(base * g, start, timeout=0.1)
+                sol = self.arm.ik(base * g, start, timeout=ik_timeout)
                 if sol is None:
                     failed["no IK"] += 1
                     continue
@@ -481,12 +488,16 @@ class Manipulator:
                 m = attempt(goal, goal_pose, g, obj_t, down)
                 if m is not None:
                     return m, ""
-        for _, _, args in sorted(later, key=lambda c: (-c[0], c[1])):
+        for _, i, args in sorted(later, key=lambda c: (-c[0], c[1])):
+            if deadline is not None and time.monotonic() - t0 > deadline:
+                out_of_time = True
+                break
             m = attempt(*args)
             if m is not None:
+                m.tried = i   # the pose it was, not how many had been looked at
                 return m, ""
         why = ", ".join(f"{k} {v}" for k, v in failed.items() if v)
-        late = f"; stopped after {deadline:.0f} s" if out_of_time else ""
+        late = f"; no new pose after {deadline:.0f} s, stopped at {time.monotonic() - t0:.0f} s" if out_of_time else ""
         return None, f"no pose found for the {step_name} ({tried} tried: {why}{late})"
 
     def _can_leave(self, state: RobotState, top: float, back_first: bool) -> bool:
@@ -506,27 +517,56 @@ class Manipulator:
                 return True
         return False
 
-    def carry(self, step: Step) -> bool:
+    def carry(self, step: Step, on_again: Callable[[], None] | None = None) -> bool:
         """The held object above the front of the base, upright, to drive with it. Every turn of every
         spot: an object held far from the gripper (the teapot by its handle, 17 cm) reaches the carry
         spots near the torso only turned well away from the direction of the reach. The spots within
         targets.CARRY_NEAR of the robot's centre come first, wrist room or not; the ones further out
-        only if none of those works (see CARRY_NEAR)."""
+        only if none of those works (see CARRY_NEAR).
+
+        If neither finds a motion, the same search runs once more, near the body first again (after calling
+        `on_again`, for the robot to say why it waits), with a fresh OMPL budget per group and CARRY_AGAIN_IK
+        for each IK; it looks at no new pose after CARRY_AGAIN_SECS in all. Both IK (KDL from random seeds) and
+        OMPL are random: in the second full run of the video script (4 December) the blue mug's handle grasp,
+        carried in 3 of 4 runs, found no carry pose (no IK for 59 of the 84 poses, no path for the other 25),
+        and the recall stopped there."""
         robot = self.robot()
         spots = targets.carry_spots(robot)
         near = [s for s in spots if math.dist(s[:2], robot.position[:2]) <= targets.CARRY_NEAR]
-        n, m, whys = len(targets.TURNS), None, []
-        for group in (near, [s for s in spots if s not in near]):
-            m, why = self._search(group, "carry", "carry", turns=n, max_tries=n * len(group), room_first=True)
-            if m is not None:
-                break
-            whys.append(why)
+        groups = [("near the body", near), ("further out", [s for s in spots if s not in near])]
+        m, _, why = self._carry_search(groups)
         if m is None:
-            return step(f"carry ({'; further out: '.join(whys)})", False)
+            if on_again is not None:
+                on_again()
+            t0 = time.monotonic()
+            m, where, more = self._carry_search(groups, CARRY_AGAIN_SECS, CARRY_AGAIN_IK)
+            if m is None:
+                return step(f"carry ({why}; then once more: {more})", False)
+            step(f"carry once more (the first: {why}): found {where}, at its try {m.tried}, "
+                 f"{time.monotonic() - t0:.0f} s,", True)
         if not self._run(m.trajectories, "carry", step):
             return False
         self._raise_for_driving(step)
         return True
+
+    def _carry_search(self, groups: list[tuple[str, list[tuple]]], secs: float | None = None,
+                      ik_timeout: float = SEARCH_IK) -> tuple[Motion | None, str, str]:
+        """The carry motion from the first group of spots that gives one, every turn of every spot, the goals
+        with wrist room first within each group: (motion, the group's name, why none). With `secs`, the
+        groups share that time: no new pose is looked at after it."""
+        t0, whys = time.monotonic(), []
+        n = len(targets.TURNS)
+        for name, group in groups:
+            left = None if secs is None else secs - (time.monotonic() - t0)
+            if left is not None and left <= 0:
+                whys.append(f"{name}: no time left")
+                break
+            m, why = self._search(group, "carry", "carry", turns=n, max_tries=n * len(group), room_first=True,
+                                  deadline=left, ik_timeout=ik_timeout)
+            if m is not None:
+                return m, name, ""
+            whys.append(f"{name}: {why}")
+        return None, "", "; ".join(whys)
 
     def _raise_for_driving(self, step: Step) -> None:
         """Raise the carried object until its lowest point is at targets.CARRY_CLEAR: with the torso first,

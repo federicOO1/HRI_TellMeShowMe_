@@ -235,7 +235,7 @@ python3.10 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
 
 ### Tablet
 
-You type what a person says; the robot answers on screen and aloud (Piper if `$PIPER_MODEL` is set, otherwise macOS `say`, otherwise espeak; `--voice off` to mute). Commands that stand in for perception:
+You type what a person says; the robot answers on screen and aloud (Piper if `$PIPER_MODEL` is set, otherwise macOS `say`, Windows' own voice or espeak; in the simulation's container, which has no sound, a voice host on the computer: `python -m hrai_social.tablet.voice_host` there and `$HRAI_VOICE_HOST` in the container; `--voice off` to mute). Commands that stand in for perception:
 
 | Command | Effect |
 |---|---|

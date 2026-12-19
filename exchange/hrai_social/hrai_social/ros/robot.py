@@ -43,8 +43,11 @@ APPROACH = {
     GraspType.TOP: "from above",
     GraspType.HANDLE: "by the handle",
 }
-# Said before the wider handover search, which can take up to 40 s (manipulation.HANDOVER_WIDER_SECS).
+# Said before the wider handover search: about 40 s at most, no new pose after manipulation.HANDOVER_WIDER_SECS.
 HANDOVER_WAIT = "Just a moment, I'm finding a better way to hand it to you."
+# Said before the carry's second search, the object in the gripper: about 60 s at most, no new pose after
+# manipulation.CARRY_AGAIN_SECS.
+CARRY_WAIT = "Just a moment, I'm finding a safe way to carry the {obj}."
 CARRY_LIFT = 0.05     # m, straight up after a grasp, before moving to the carry pose
 AT_PLACE = 0.5        # m, the robot is "at" a place within this distance of its approach pose
 AT_YAW = math.radians(15)
@@ -339,7 +342,8 @@ class RosRobot(RobotAPI):
         if not self.man.grab(m, steps):
             return False
         lifted = self.man.lift(steps, CARRY_LIFT)
-        if lifted and self.man.carry(steps):
+        wait = CARRY_WAIT.format(obj=m.obj.replace("_", " "))
+        if lifted and self.man.carry(steps, on_again=lambda: self.say(wait)):
             return True
         # Could not get the object to the carry pose: put it back down and let go.
         if lifted:

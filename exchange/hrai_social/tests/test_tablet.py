@@ -1,13 +1,17 @@
+import http.client
 import json
 import re
+import socket
+import threading
 from pathlib import Path
 
 import pytest
 
 from hrai_social.robot_api import MockRobot
 from hrai_social.scenario import build_history, build_world
-from hrai_social.tablet import Style, TabletSession, Voice, inner_view, tablet_view
+from hrai_social.tablet import Style, TabletSession, Voice, inner_view, tablet_view, voice
 from hrai_social.tablet.__main__ import Console, follow_inner, main, unsaid
+from hrai_social.tablet.voice_host import make_server
 
 NAMES = {"nonna": "Nonna", "luca": "Luca"}
 SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "video_demo.txt"
@@ -174,6 +178,101 @@ def test_voice_errors_do_not_stop_the_robot():
     v._speak, v.enabled = (lambda t: 1 / 0), True
     v.say("boom")
     v.wait()
+
+
+@pytest.fixture
+def serve():
+    """Starts voice hosts on free ports (each speaking with the given function); stops them after the test."""
+    servers = []
+
+    def start(speak):
+        server = make_server(speak, "test-voice", port=0, log=lambda s: None)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        servers.append(server)
+        return f"http://127.0.0.1:{server.server_address[1]}"
+    yield start
+    for server in servers:
+        server.shutdown()
+        server.server_close()
+
+
+@pytest.fixture
+def voice_host(serve):
+    """A voice host that writes down what it is asked to say."""
+    heard = []
+    return serve(heard.append), heard
+
+
+def test_voice_host_speaks_for_a_tablet_without_sound(monkeypatch, voice_host):
+    url, heard = voice_host
+    monkeypatch.setenv("HRAI_VOICE_HOST", url)
+    v = Voice()
+    assert v.engine == f"test-voice on {url}"
+    for t in ("Here you are.", "Shall I  go\nahead?"):
+        v.say(t)
+    v.wait()
+    assert heard == ["Here you are.", "Shall I go ahead?"]
+
+
+def test_without_a_voice_host_the_tablet_says_why_it_is_silent(monkeypatch):
+    monkeypatch.setattr(voice.shutil, "which", lambda name: None)
+    monkeypatch.setattr(voice.sys, "platform", "linux")
+    monkeypatch.delenv("HRAI_VOICE_HOST", raising=False)
+    assert voice.detect_engine()[0] == "silent (no voice engine here, and $HRAI_VOICE_HOST is not set)"
+    monkeypatch.setenv("HRAI_VOICE_HOST", "http://127.0.0.1:9")   # nothing listens there
+    assert voice.detect_engine()[0] == "silent (no voice host answers at http://127.0.0.1:9)"
+    # The voice host itself never forwards to another one.
+    assert voice.detect_engine(use_host=False)[0] == "silent"
+
+
+def test_something_that_is_not_a_voice_host_is_not_taken_for_one():
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+
+    def banner():
+        conn, _ = listener.accept()
+        conn.sendall(b"SSH-2.0-OpenSSH_9.6\r\n")
+        conn.close()
+    threading.Thread(target=banner, daemon=True).start()
+    try:
+        assert voice.host_engine(f"http://127.0.0.1:{listener.getsockname()[1]}") is None
+    finally:
+        listener.close()
+
+
+def test_a_sentence_the_voice_host_cannot_say_is_reported_by_voice(monkeypatch, serve):
+    def broken(text):
+        raise OSError("no sound device")
+    monkeypatch.setenv("HRAI_VOICE_HOST", serve(broken))
+    v = Voice()
+    v.say("Here you are.")
+    v.wait()
+    assert v.error == "RuntimeError: voice host: OSError: no sound device"
+    rows = []
+    c = Console(TabletSession(), "tablet", v, None, color=False, out=rows.append)
+    c.step("/voice on")
+    assert any("the last sentence failed: RuntimeError: voice host: OSError: no sound device" in r for r in rows)
+
+
+def test_voice_host_refuses_web_pages_and_bad_lengths(voice_host):
+    url, heard = voice_host
+    port = int(url.rsplit(":", 1)[1])
+
+    def post(headers, body=b"Hello."):
+        conn = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+        conn.putrequest("POST", "/say")
+        for k, v in headers.items():
+            conn.putheader(k, v)
+        conn.endheaders(body)
+        status = conn.getresponse().status
+        conn.close()
+        return status
+    assert post({"Origin": "https://example.com", "Content-Length": "6"}) == 403
+    assert post({"Content-Length": "-1"}) == 400
+    assert post({"Content-Length": "abc"}) == 400
+    assert post({"Content-Length": "6"}) == 200
+    assert heard == ["Hello."]
 
 
 # --- console: script replay, log, inner view from the log -------------------------------------
