@@ -256,17 +256,21 @@ The container has no microphone, but the tablet there can hear recordings (`/hea
 scripts) and tell who speaks. ROS Humble's Python has apt's numpy 1.21.5, and onnxruntime (which
 faster-whisper needs) wants 1.21.6 or later, so the tablet gets its own environment: a venv that
 still sees ROS and the workspace (`--system-site-packages`), with numpy 1.26 (below 2). The social
-node, the walker and the rest of ROS keep apt's numpy. Once, in the container:
+node, the walker and the rest of ROS keep apt's numpy. Once per new container (a few minutes;
+safe to run again):
 
 ```bash
-apt-get update && apt-get install -y python3-pip python3.10-venv
-python3 -m venv --system-site-packages /root/speech-venv
-/root/speech-venv/bin/pip install --upgrade pip
-/root/speech-venv/bin/pip install --only-binary=:all: "numpy<2" "faster-whisper>=1.1" "sherpa-onnx>=1.10"
+docker exec -it tiago_sim bash /root/exchange/exchange/hrai_social/scripts/setup_container_speech.sh
 ```
 
-The models download themselves on first use. To copy them from WSL instead (`-h`: the Hugging
-Face cache is made of links):
+It installs `python3-pip` and `python3.10-venv` with apt if they are missing, makes the venv
+`/root/speech-venv` (`$HRAI_SPEECH_VENV`), installs numpy below 2, faster-whisper and sherpa-onnx
+(wheels only), downloads Whisper `small` and the speaker model, and prints the versions of both
+Pythons' numpy. The venv and the models live in the container, not in the repo: a new container
+needs the script again. With `--no-models` the models download themselves on first use instead.
+
+Without internet in the container, copy the models from WSL instead (`-h`: the Hugging Face cache
+is made of links):
 
 ```bash
 docker exec tiago_sim mkdir -p /root/.cache/huggingface/hub /root/.local/share/speaker-models
